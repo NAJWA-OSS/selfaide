@@ -194,6 +194,7 @@ input[type=range]{padding:0;box-shadow:none;border:0;background:none;accent-colo
 .refcol{display:flex;flex-direction:column;gap:6px;flex:1;min-width:0}
 .avbtns{display:flex;flex-wrap:wrap;gap:6px}
 .avbtns button{padding:5px 11px;font-size:13px}
+.aibox[hidden],.chk[hidden]{display:none}
 .aibox{display:flex;flex-direction:column;gap:9px;padding:13px;border-radius:22px;border:1px solid var(--edge);background:var(--glass)}
 .chk{flex-direction:row;align-items:flex-start;gap:10px;color:var(--ink);line-height:1.35}
 input[type=checkbox]{width:19px;height:19px;flex:none;margin:0;padding:0;box-shadow:none;accent-color:var(--accent)}
@@ -3508,334 +3509,7 @@ $('saveBtn').addEventListener('click', () => {
     sys:$('sys').value, temp:$('temp').value, safety:$('safety').value, theme:$('theme').value,
     speed:Number($('speed').value), imgModel:$('imgmodel').value.trim(), fandom:$('fandom').value.trim(), gKey:$('gkey').value.trim(), gCx:$('gcx').value.trim()
   });
-  store.set('cfg', cfg); // ---------- Multiple Attire System ----------
-const ATTIRE_CUE = /\b(wear|wearing|wore|dressed|outfit|attire|clothes|clothing|costume|uniform|armor|armour|dress|suit|jacket|coat|hoodie|skirt|shirt|blouse|pants|jeans|trousers|pajamas|pyjamas|kimono|robe|cloak|gown|tuxedo|swimsuit|bikini|lingerie|shoes|boots|heels|hat|glasses|mask|changed into|change into|puts on|put on|slip into|slipped into|zip up|button up|undress|disguise)\b/i;
-const ATTIRE_SYS = 'You track outfits and attires worn in a roleplay. Inspect the recent messages and reply ONLY with one valid JSON object (no markdown fences): ' +
-  '{"attires":[{"who":string (character name or user name),"name":string (short outfit name, 2-5 words),"description":string (concise visual description),"wearing_now":boolean}]}. ' +
-  'Only include outfits newly put on, changed into, or described in detail. If none, return {"attires":[]}.';
-
-let attFocusWho = '', attPersonaId = '', attFormTarget = null, attEditItemId = null, attBusy = false;
-
-function attireOwner(whoId, chat, specificPersonaId){
-  if (whoId === 'user'){
-    const pr = specificPersonaId ? personas.find(p => p.id === specificPersonaId) : personaOf(chat);
-    if (pr){
-      if (!Array.isArray(pr.attires)) pr.attires = [];
-      return {whoId:'user', label: pr.name + ' (You)', list: pr.attires,
-        getDef: () => pr.defaultAttireId || '', setDef: v => { pr.defaultAttireId = v || ''; }, baseApp: pr.appearance || ''};
-    }
-    if (!Array.isArray(cfg.userAttires)) cfg.userAttires = [];
-    return {whoId:'user', label: uname(chat) + ' (You)', list: cfg.userAttires,
-      getDef: () => cfg.userDefaultAttireId || '', setDef: v => { cfg.userDefaultAttireId = v || ''; }, baseApp: ''};
-  }
-  const ch = chars.find(x => x.id === whoId);
-  if (!ch) return null;
-  if (!Array.isArray(ch.attires)) ch.attires = [];
-  return {whoId: ch.id, label: ch.name, list: ch.attires,
-    getDef: () => ch.defaultAttireId || '', setDef: v => { ch.defaultAttireId = v || ''; }, baseApp: ch.appearance || ''};
-}
-
-function activeAttireOf(whoId, chat){
-  const ow = attireOwner(whoId, chat);
-  if (!ow) return null;
-  if (!chat.attires || typeof chat.attires !== 'object') chat.attires = {};
-  const sel = chat.attires[whoId];
-  if (sel === 'none') return null;
-  const id = sel || ow.getDef();
-  return ow.list.find(a => a.id === id) || null;
-}
-
-function seedDefaultAttire(ow){
-  if (!ow.list.length && (ow.baseApp || '').trim()){
-    ow.list.push({id: uid(), name: 'Default Outfit', desc: ow.baseApp.trim(), ts: Date.now()});
-  }
-}
-
-function upsertAttire(whoId, chat, info){
-  const ow = attireOwner(whoId, chat);
-  if (!ow) return null;
-  const nm = String(info.name || '').trim();
-  if (!nm) return null;
-  const dsc = String(info.desc || '').trim();
-  const norm = s => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const nKey = norm(nm);
-  let found = ow.list.find(a => {
-    const ak = norm(a.name);
-    if (!ak || !nKey) return false;
-    return ak === nKey || (ak.length >= 5 && nKey.length >= 5 && (ak.includes(nKey) || nKey.includes(ak)));
-  });
-  if (found){
-    if (dsc && dsc.length > (found.desc || '').length) found.desc = dsc;
-    if (info.wearingNow){ if (!chat.attires) chat.attires = {}; chat.attires[whoId] = found.id; }
-    return found;
-  }
-  seedDefaultAttire(ow);
-  const item = {id: uid(), name: nm, desc: dsc || nm, ts: Date.now(), auto: !!info.auto};
-  ow.list.push(item);
-  if (info.wearingNow){ if (!chat.attires) chat.attires = {}; chat.attires[whoId] = item.id; }
-  return item;
-}
-
-function updateAttireChip(){
-  const lbl = $('attireLabel'), c = cur();
-  if (!lbl || !c) return;
-  const active = [activeAttireOf('user', c), ...charsOf(c).map(ch => activeAttireOf(ch.id, c))].filter(Boolean);
-  if (!active.length) lbl.textContent = 'Outfits';
-  else if (active.length === 1) lbl.textContent = active[0].name;
-  else lbl.textContent = active.length + ' outfits';
-}
-
-function setAttStatus(t, err){
-  const e = $('attStatus');
-  if (!e) return;
-  e.textContent = t;
-  e.style.color = err ? 'var(--err)' : '';
-}
-
-async function extractAttiresFromTurn(chat, manual){
-  if (!chat || attBusy) return;
-  if (!chat.msgs.length){ if (manual) setAttStatus('Send a message first before scanning for outfits.', true); return; }
-  if (!activeKey()){ if (manual) setAttStatus('Add an API key first under AI providers & models.', true); return; }
-  attBusy = true;
-  if (manual) setAttStatus('Scanning recent chat for outfits & attire changes…');
-  try{
-    const u = uname(chat), list = charsOf(chat);
-    const participants = [u, ...list.map(c => c.name)].join(', ');
-    const recent = chat.msgs.slice(manual ? -8 : -3).map(m => '[' + (m.role === 'user' ? u : 'Story/Characters') + ']\n' + getText(m)).join('\n\n').slice(-5000);
-    const existing = [attireOwner('user', chat), ...list.map(c => attireOwner(c.id, chat))].filter(Boolean)
-      .map(ow => ow.label + ': ' + (ow.list.map(a => a.name).join(', ') || '(none)')).join('\n');
-    const prompt = 'Participants: ' + participants + '\nExisting attires:\n' + existing + '\n\nRecent messages:\n' + recent;
-    const raw = await callOnce(prov(), ATTIRE_SYS, prompt);
-    const d = extractJSON(raw);
-    let added = 0;
-    if (Array.isArray(d.attires)){
-      d.attires.forEach(at => {
-        const whoId = resolveEntityId(at && at.who, chat);
-        if (whoId && at && at.name){
-          upsertAttire(whoId, chat, {name: at.name, desc: at.description || at.desc || '', wearingNow: at.wearing_now !== false, auto: true});
-          added++;
-        }
-      });
-    }
-    if (added){
-      save(); updateAttireChip();
-      if ($('attdlg').open) renderAttireDialog();
-    }
-    if (manual) setAttStatus(added ? ('Found and updated ' + added + ' attire(s).') : 'No new attires detected in recent messages.');
-  }catch(e){
-    if (manual) setAttStatus('Scan failed: ' + netMsg(e), true);
-  }finally{
-    attBusy = false;
-  }
-}
-
-function openAttireDialog(focusWhoId, specificPersonaId){
-  closeMenu(); closeDrawer();
-  attFocusWho = focusWhoId || '';
-  attPersonaId = specificPersonaId || '';
-  attFormTarget = null; attEditItemId = null;
-  $('attForm').hidden = true;
-  setAttStatus('');
-  renderAttireDialog();
-  if (!$('attdlg').open) $('attdlg').showModal();
-}
-
-function renderAttireDialog(){
-  const chat = cur(), activeChars = charsOf(chat);
-  $('attAuto').checked = cfg.autoAttire !== false;
-  $('attForm').hidden = !attFormTarget;
-
-  const owners = [];
-  if (attFocusWho){
-    const ow = attireOwner(attFocusWho, chat, attPersonaId);
-    if (ow) owners.push(ow);
-  } else {
-    const uOw = attireOwner('user', chat);
-    if (uOw) owners.push(uOw);
-    activeChars.forEach(c => { const ow = attireOwner(c.id, chat); if (ow) owners.push(ow); });
-  }
-
-  let totalCount = 0;
-  owners.forEach(ow => { totalCount += ow.list.length; });
-  $('attBadgeTop').textContent = totalCount + ' saved';
-
-  const box = $('attList');
-  box.innerHTML = '';
-  const inCurrentChat = whoId => whoId === 'user' || activeChars.some(c => c.id === whoId);
-
-  owners.forEach(ow => {
-    const card = document.createElement('div');
-    card.className = 'mcard';
-    const inChat = inCurrentChat(ow.whoId) && !attPersonaId;
-    const curAtt = inChat ? activeAttireOf(ow.whoId, chat) : null;
-
-    const head = document.createElement('div');
-    head.className = 'mhead-row';
-    head.innerHTML = '<b>' + esc(ow.label) + '</b>' +
-      (curAtt ? '<span class="badge ok">Wearing: ' + esc(curAtt.name) + '</span>'
-              : '<span class="badge muted">' + (inChat ? 'Base appearance' : 'Wardrobe') + '</span>');
-    const addB = document.createElement('button');
-    addB.type = 'button'; addB.className = 'mini-btn'; addB.style.marginLeft = 'auto';
-    addB.textContent = '+ Add Attire';
-    addB.onclick = () => {
-      attFormTarget = ow.whoId; attEditItemId = null;
-      $('attFormTitle').textContent = 'New attire for ' + ow.label;
-      $('attName').value = ''; $('attDesc').value = '';
-      $('attUseNow').checked = inChat; $('attUseNow').parentElement.hidden = !inChat;
-      $('attForm').hidden = false; $('attName').focus();
-    };
-    head.appendChild(addB);
-    card.appendChild(head);
-
-    if (!ow.list.length){
-      const empty = document.createElement('div');
-      empty.className = 'hint';
-      empty.textContent = 'No attires saved yet. Add one above, or let the chat add them automatically as outfits are described.';
-      card.appendChild(empty);
-    } else {
-      if (inChat && curAtt){
-        const baseBtn = document.createElement('button');
-        baseBtn.type = 'button'; baseBtn.className = 'mini-btn';
-        baseBtn.style.alignSelf = 'flex-start';
-        baseBtn.textContent = 'Reset to base appearance (no special attire)';
-        baseBtn.onclick = () => {
-          if (!chat.attires) chat.attires = {};
-          chat.attires[ow.whoId] = 'none';
-          save(); updateAttireChip(); renderAttireDialog();
-        };
-        card.appendChild(baseBtn);
-      }
-
-      ow.list.forEach(item => {
-        const isWear = curAtt && curAtt.id === item.id;
-        const isDef = ow.getDef() === item.id;
-        const row = document.createElement('div');
-        row.className = 'mcard';
-        row.style.background = 'var(--code)';
-        row.style.padding = '8px 10px';
-
-        const rHead = document.createElement('div');
-        rHead.className = 'mhead-row';
-        rHead.innerHTML = '<b>' + esc(item.name) + '</b>' +
-          (item.auto ? '<span class="badge">Auto</span>' : '') +
-          (isDef ? '<span class="badge ok">★ Default</span>' : '');
-        row.appendChild(rHead);
-
-        if (item.desc && item.desc !== item.name){
-          const d = document.createElement('div');
-          d.style.fontSize = '12.5px'; d.style.color = 'var(--muted)';
-          d.textContent = item.desc;
-          row.appendChild(d);
-        }
-
-        const act = document.createElement('div');
-        act.className = 'mhead-row';
-        if (inChat){
-          const useB = document.createElement('button');
-          useB.type = 'button'; useB.className = 'mini-btn' + (isWear ? ' on' : '');
-          useB.textContent = isWear ? '✓ Wearing' : 'Use in chat';
-          useB.onclick = () => {
-            if (!chat.attires) chat.attires = {};
-            chat.attires[ow.whoId] = item.id;
-            save(); updateAttireChip(); renderAttireDialog();
-          };
-          act.appendChild(useB);
-        }
-
-        const defB = document.createElement('button');
-        defB.type = 'button'; defB.className = 'mini-btn' + (isDef ? ' on' : '');
-        defB.textContent = isDef ? '★ Default' : '☆ Default';
-        defB.onclick = () => { ow.setDef(isDef ? '' : item.id); save(); updateAttireChip(); renderAttireDialog(); };
-
-        const edB = document.createElement('button');
-        edB.type = 'button'; edB.className = 'mini-btn'; edB.textContent = 'Edit';
-        edB.onclick = () => {
-          attFormTarget = ow.whoId; attEditItemId = item.id;
-          $('attFormTitle').textContent = 'Edit attire (' + ow.label + ')';
-          $('attName').value = item.name; $('attDesc').value = item.desc || '';
-          $('attUseNow').checked = isWear; $('attUseNow').parentElement.hidden = !inChat;
-          $('attForm').hidden = false; $('attName').focus();
-        };
-
-        const delB = document.createElement('button');
-        delB.type = 'button'; delB.className = 'mini-btn danger'; delB.textContent = 'Delete';
-        delB.onclick = () => {
-          const idx = ow.list.findIndex(x => x.id === item.id);
-          if (idx >= 0) ow.list.splice(idx, 1);
-          if (ow.getDef() === item.id) ow.setDef('');
-          if (chat.attires && chat.attires[ow.whoId] === item.id) delete chat.attires[ow.whoId];
-          save(); updateAttireChip(); renderAttireDialog();
-        };
-
-        act.append(defB, edB, delB);
-        row.appendChild(act);
-        card.appendChild(row);
-      });
-    }
-    box.appendChild(card);
-  });
-}
-
-$('attireBtn').addEventListener('click', () => openAttireDialog());
-$('attCloseBtn').addEventListener('click', () => $('attdlg').close());
-$('attAuto').addEventListener('change', e => { cfg.autoAttire = e.target.checked; save(); });
-$('attScanBtn').addEventListener('click', () => extractAttiresFromTurn(cur(), true));
-$('attFormCancel').addEventListener('click', () => { attFormTarget = null; attEditItemId = null; $('attForm').hidden = true; });
-$('attFormSave').addEventListener('click', () => {
-  const nm = $('attName').value.trim();
-  if (!nm){ $('attName').focus(); return; }
-  const ow = attireOwner(attFormTarget, cur(), attPersonaId);
-  if (!ow) return;
-  const desc = $('attDesc').value.trim();
-  const useNow = !$('attUseNow').parentElement.hidden && $('attUseNow').checked;
-  if (attEditItemId){
-    const it = ow.list.find(x => x.id === attEditItemId);
-    if (it){ it.name = nm; it.desc = desc || nm; }
-    if (useNow){ if (!cur().attires) cur().attires = {}; cur().attires[ow.whoId] = attEditItemId; }
-  } else {
-    seedDefaultAttire(ow);
-    const it = {id: uid(), name: nm, desc: desc || nm, ts: Date.now()};
-    ow.list.push(it);
-    if (useNow){ if (!cur().attires) cur().attires = {}; cur().attires[ow.whoId] = it.id; }
-  }
-  attFormTarget = null; attEditItemId = null; $('attForm').hidden = true;
-  save(); updateAttireChip(); renderAttireDialog();
-});
-
-$('charAttBtn').addEventListener('click', () => {
-  let targetId = editId;
-  if (!targetId){
-    const name = $('ename').value.trim();
-    if (!name){ $('ename').focus(); aiStatus('Enter a character name first to add attires.', true); return; }
-    const nc = Object.assign({id: uid()}, {
-      name, persona:$('epersona').value, scenario:$('escen').value, greeting:$('egreet').value,
-      appearance:$('eapp').value, avatar:editAvatar, avatarCredit:editCredit, avatarPage:editPage,
-      refImage:charRefW.get(), refMode:charRefW.mode(), attires:[]
-    });
-    ensureCharDev(nc); chars.push(nc); targetId = editId = nc.id; save();
-  }
-  $('edlg').close();
-  openAttireDialog(targetId);
-});
-
-$('persAttBtn').addEventListener('click', () => {
-  let targetId = prEditId;
-  if (!targetId){
-    const name = $('prname').value.trim();
-    if (!name){ $('prname').focus(); prStatus('Enter a persona name first to add attires.', true); return; }
-    const np = Object.assign({id: uid()}, {
-      name, bio:$('prbio').value.trim(), appearance:$('prapp').value.trim(), style:$('prstyle').value.trim(),
-      avatar:prAvatar, avatarCredit:prCredit, avatarPage:prPage,
-      refImage:persRefW.get(), refMode:persRefW.mode(), attires:[]
-    });
-    personas.push(np); cur().personaId = np.id; cfg.personaId = np.id;
-    targetId = prEditId = np.id; save();
-  }
-  $('prdlg').close();
-  openAttireDialog('user', targetId);
-});
-
-applyTheme(); render(); renderMainMenu(); $('dlg').close();
+  store.set('cfg', cfg); applyTheme(); render(); renderMainMenu(); $('dlg').close();
 });
 
 // ---------- long-press on messages ----------
@@ -4552,6 +4226,334 @@ $('ghOff').addEventListener('click', () => {
   gistCfg.token = ''; gistCfg.auto = false; gistCfg.last = 0; saveGist();
   $('ghToken').value = ''; $('ghAuto').checked = false;
   ghStatus('Disconnected. Your backup Gist remains safe on GitHub.');
+});
+
+
+// ---------- Multiple Attire System ----------
+const ATTIRE_CUE = /\b(wear|wearing|wore|dressed|outfit|attire|clothes|clothing|costume|uniform|armor|armour|dress|suit|jacket|coat|hoodie|skirt|shirt|blouse|pants|jeans|trousers|pajamas|pyjamas|kimono|robe|cloak|gown|tuxedo|swimsuit|bikini|lingerie|shoes|boots|heels|hat|glasses|mask|changed into|change into|puts on|put on|slip into|slipped into|zip up|button up|undress|disguise)\b/i;
+const ATTIRE_SYS = 'You track outfits and attires worn in a roleplay. Inspect the recent messages and reply ONLY with one valid JSON object (no markdown fences): ' +
+  '{"attires":[{"who":string (character name or user name),"name":string (short outfit name, 2-5 words),"description":string (concise visual description),"wearing_now":boolean}]}. ' +
+  'Only include outfits newly put on, changed into, or described in detail. If none, return {"attires":[]}.';
+
+let attFocusWho = '', attPersonaId = '', attFormTarget = null, attEditItemId = null, attBusy = false;
+
+function attireOwner(whoId, chat, specificPersonaId){
+  if (whoId === 'user'){
+    const pr = specificPersonaId ? personas.find(p => p.id === specificPersonaId) : personaOf(chat);
+    if (pr){
+      if (!Array.isArray(pr.attires)) pr.attires = [];
+      return {whoId:'user', label: pr.name + ' (You)', list: pr.attires,
+        getDef: () => pr.defaultAttireId || '', setDef: v => { pr.defaultAttireId = v || ''; }, baseApp: pr.appearance || ''};
+    }
+    if (!Array.isArray(cfg.userAttires)) cfg.userAttires = [];
+    return {whoId:'user', label: uname(chat) + ' (You)', list: cfg.userAttires,
+      getDef: () => cfg.userDefaultAttireId || '', setDef: v => { cfg.userDefaultAttireId = v || ''; }, baseApp: ''};
+  }
+  const ch = chars.find(x => x.id === whoId);
+  if (!ch) return null;
+  if (!Array.isArray(ch.attires)) ch.attires = [];
+  return {whoId: ch.id, label: ch.name, list: ch.attires,
+    getDef: () => ch.defaultAttireId || '', setDef: v => { ch.defaultAttireId = v || ''; }, baseApp: ch.appearance || ''};
+}
+
+function activeAttireOf(whoId, chat){
+  const ow = attireOwner(whoId, chat);
+  if (!ow) return null;
+  if (!chat.attires || typeof chat.attires !== 'object') chat.attires = {};
+  const sel = chat.attires[whoId];
+  if (sel === 'none') return null;
+  const id = sel || ow.getDef();
+  return ow.list.find(a => a.id === id) || null;
+}
+
+function seedDefaultAttire(ow){
+  if (!ow.list.length && (ow.baseApp || '').trim()){
+    ow.list.push({id: uid(), name: 'Default Outfit', desc: ow.baseApp.trim(), ts: Date.now()});
+  }
+}
+
+function upsertAttire(whoId, chat, info){
+  const ow = attireOwner(whoId, chat);
+  if (!ow) return null;
+  const nm = String(info.name || '').trim();
+  if (!nm) return null;
+  const dsc = String(info.desc || '').trim();
+  const norm = s => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const nKey = norm(nm);
+  let found = ow.list.find(a => {
+    const ak = norm(a.name);
+    if (!ak || !nKey) return false;
+    return ak === nKey || (ak.length >= 5 && nKey.length >= 5 && (ak.includes(nKey) || nKey.includes(ak)));
+  });
+  if (found){
+    if (dsc && dsc.length > (found.desc || '').length) found.desc = dsc;
+    if (info.wearingNow){ if (!chat.attires) chat.attires = {}; chat.attires[whoId] = found.id; }
+    return found;
+  }
+  seedDefaultAttire(ow);
+  const item = {id: uid(), name: nm, desc: dsc || nm, ts: Date.now(), auto: !!info.auto};
+  ow.list.push(item);
+  if (info.wearingNow){ if (!chat.attires) chat.attires = {}; chat.attires[whoId] = item.id; }
+  return item;
+}
+
+function updateAttireChip(){
+  const lbl = $('attireLabel'), c = cur();
+  if (!lbl || !c) return;
+  const active = [activeAttireOf('user', c), ...charsOf(c).map(ch => activeAttireOf(ch.id, c))].filter(Boolean);
+  if (!active.length) lbl.textContent = 'Outfits';
+  else if (active.length === 1) lbl.textContent = active[0].name;
+  else lbl.textContent = active.length + ' outfits';
+}
+
+function setAttStatus(t, err){
+  const e = $('attStatus');
+  if (!e) return;
+  e.textContent = t;
+  e.style.color = err ? 'var(--err)' : '';
+}
+
+async function extractAttiresFromTurn(chat, manual){
+  if (!chat || attBusy) return;
+  if (!chat.msgs.length){ if (manual) setAttStatus('Send a message first before scanning for outfits.', true); return; }
+  if (!activeKey()){ if (manual) setAttStatus('Add an API key first under AI providers & models.', true); return; }
+  attBusy = true;
+  if (manual) setAttStatus('Scanning recent chat for outfits & attire changes…');
+  try{
+    const u = uname(chat), list = charsOf(chat);
+    const participants = [u, ...list.map(c => c.name)].join(', ');
+    const recent = chat.msgs.slice(manual ? -8 : -3).map(m => '[' + (m.role === 'user' ? u : 'Story/Characters') + ']\n' + getText(m)).join('\n\n').slice(-5000);
+    const existing = [attireOwner('user', chat), ...list.map(c => attireOwner(c.id, chat))].filter(Boolean)
+      .map(ow => ow.label + ': ' + (ow.list.map(a => a.name).join(', ') || '(none)')).join('\n');
+    const prompt = 'Participants: ' + participants + '\nExisting attires:\n' + existing + '\n\nRecent messages:\n' + recent;
+    const raw = await callOnce(prov(), ATTIRE_SYS, prompt);
+    const d = extractJSON(raw);
+    let added = 0;
+    if (Array.isArray(d.attires)){
+      d.attires.forEach(at => {
+        const whoId = resolveEntityId(at && at.who, chat);
+        if (whoId && at && at.name){
+          upsertAttire(whoId, chat, {name: at.name, desc: at.description || at.desc || '', wearingNow: at.wearing_now !== false, auto: true});
+          added++;
+        }
+      });
+    }
+    if (added){
+      save(); updateAttireChip();
+      if ($('attdlg').open) renderAttireDialog();
+    }
+    if (manual) setAttStatus(added ? ('Found and updated ' + added + ' attire(s).') : 'No new attires detected in recent messages.');
+  }catch(e){
+    if (manual) setAttStatus('Scan failed: ' + netMsg(e), true);
+  }finally{
+    attBusy = false;
+  }
+}
+
+function openAttireDialog(focusWhoId, specificPersonaId){
+  closeMenu(); closeDrawer();
+  attFocusWho = focusWhoId || '';
+  attPersonaId = specificPersonaId || '';
+  attFormTarget = null; attEditItemId = null;
+  $('attForm').hidden = true;
+  setAttStatus('');
+  renderAttireDialog();
+  if (!$('attdlg').open) $('attdlg').showModal();
+}
+
+function renderAttireDialog(){
+  const chat = cur(), activeChars = charsOf(chat);
+  $('attAuto').checked = cfg.autoAttire !== false;
+  $('attForm').hidden = !attFormTarget;
+
+  const owners = [];
+  if (attFocusWho){
+    const ow = attireOwner(attFocusWho, chat, attPersonaId);
+    if (ow) owners.push(ow);
+  } else {
+    const uOw = attireOwner('user', chat);
+    if (uOw) owners.push(uOw);
+    activeChars.forEach(c => { const ow = attireOwner(c.id, chat); if (ow) owners.push(ow); });
+  }
+
+  let totalCount = 0;
+  owners.forEach(ow => { totalCount += ow.list.length; });
+  $('attBadgeTop').textContent = totalCount + ' saved';
+
+  const box = $('attList');
+  box.innerHTML = '';
+  const inCurrentChat = whoId => whoId === 'user' || activeChars.some(c => c.id === whoId);
+
+  owners.forEach(ow => {
+    const card = document.createElement('div');
+    card.className = 'mcard';
+    const inChat = inCurrentChat(ow.whoId) && !attPersonaId;
+    const curAtt = inChat ? activeAttireOf(ow.whoId, chat) : null;
+
+    const head = document.createElement('div');
+    head.className = 'mhead-row';
+    head.innerHTML = '<b>' + esc(ow.label) + '</b>' +
+      (curAtt ? '<span class="badge ok">Wearing: ' + esc(curAtt.name) + '</span>'
+              : '<span class="badge muted">' + (inChat ? 'Base appearance' : 'Wardrobe') + '</span>');
+    const addB = document.createElement('button');
+    addB.type = 'button'; addB.className = 'mini-btn'; addB.style.marginLeft = 'auto';
+    addB.textContent = '+ Add Attire';
+    addB.onclick = () => {
+      attFormTarget = ow.whoId; attEditItemId = null;
+      $('attFormTitle').textContent = 'New attire for ' + ow.label;
+      $('attName').value = ''; $('attDesc').value = '';
+      $('attUseNow').checked = inChat; $('attUseNow').parentElement.hidden = !inChat;
+      $('attForm').hidden = false; $('attName').focus();
+    };
+    head.appendChild(addB);
+    card.appendChild(head);
+
+    if (!ow.list.length){
+      const empty = document.createElement('div');
+      empty.className = 'hint';
+      empty.textContent = 'No attires saved yet. Add one above, or let the chat add them automatically as outfits are described.';
+      card.appendChild(empty);
+    } else {
+      if (inChat && curAtt){
+        const baseBtn = document.createElement('button');
+        baseBtn.type = 'button'; baseBtn.className = 'mini-btn';
+        baseBtn.style.alignSelf = 'flex-start';
+        baseBtn.textContent = 'Reset to base appearance (no special attire)';
+        baseBtn.onclick = () => {
+          if (!chat.attires) chat.attires = {};
+          chat.attires[ow.whoId] = 'none';
+          save(); updateAttireChip(); renderAttireDialog();
+        };
+        card.appendChild(baseBtn);
+      }
+
+      ow.list.forEach(item => {
+        const isWear = curAtt && curAtt.id === item.id;
+        const isDef = ow.getDef() === item.id;
+        const row = document.createElement('div');
+        row.className = 'mcard';
+        row.style.background = 'var(--code)';
+        row.style.padding = '8px 10px';
+
+        const rHead = document.createElement('div');
+        rHead.className = 'mhead-row';
+        rHead.innerHTML = '<b>' + esc(item.name) + '</b>' +
+          (item.auto ? '<span class="badge">Auto</span>' : '') +
+          (isDef ? '<span class="badge ok">★ Default</span>' : '');
+        row.appendChild(rHead);
+
+        if (item.desc && item.desc !== item.name){
+          const d = document.createElement('div');
+          d.style.fontSize = '12.5px'; d.style.color = 'var(--muted)';
+          d.textContent = item.desc;
+          row.appendChild(d);
+        }
+
+        const act = document.createElement('div');
+        act.className = 'mhead-row';
+        if (inChat){
+          const useB = document.createElement('button');
+          useB.type = 'button'; useB.className = 'mini-btn' + (isWear ? ' on' : '');
+          useB.textContent = isWear ? '✓ Wearing' : 'Use in chat';
+          useB.onclick = () => {
+            if (!chat.attires) chat.attires = {};
+            chat.attires[ow.whoId] = item.id;
+            save(); updateAttireChip(); renderAttireDialog();
+          };
+          act.appendChild(useB);
+        }
+
+        const defB = document.createElement('button');
+        defB.type = 'button'; defB.className = 'mini-btn' + (isDef ? ' on' : '');
+        defB.textContent = isDef ? '★ Default' : '☆ Default';
+        defB.onclick = () => { ow.setDef(isDef ? '' : item.id); save(); updateAttireChip(); renderAttireDialog(); };
+
+        const edB = document.createElement('button');
+        edB.type = 'button'; edB.className = 'mini-btn'; edB.textContent = 'Edit';
+        edB.onclick = () => {
+          attFormTarget = ow.whoId; attEditItemId = item.id;
+          $('attFormTitle').textContent = 'Edit attire (' + ow.label + ')';
+          $('attName').value = item.name; $('attDesc').value = item.desc || '';
+          $('attUseNow').checked = isWear; $('attUseNow').parentElement.hidden = !inChat;
+          $('attForm').hidden = false; $('attName').focus();
+        };
+
+        const delB = document.createElement('button');
+        delB.type = 'button'; delB.className = 'mini-btn danger'; delB.textContent = 'Delete';
+        delB.onclick = () => {
+          const idx = ow.list.findIndex(x => x.id === item.id);
+          if (idx >= 0) ow.list.splice(idx, 1);
+          if (ow.getDef() === item.id) ow.setDef('');
+          if (chat.attires && chat.attires[ow.whoId] === item.id) delete chat.attires[ow.whoId];
+          save(); updateAttireChip(); renderAttireDialog();
+        };
+
+        act.append(defB, edB, delB);
+        row.appendChild(act);
+        card.appendChild(row);
+      });
+    }
+    box.appendChild(card);
+  });
+}
+
+$('attireBtn').addEventListener('click', () => openAttireDialog());
+$('attCloseBtn').addEventListener('click', () => $('attdlg').close());
+$('attAuto').addEventListener('change', e => { cfg.autoAttire = e.target.checked; save(); });
+$('attScanBtn').addEventListener('click', () => extractAttiresFromTurn(cur(), true));
+$('attFormCancel').addEventListener('click', () => { attFormTarget = null; attEditItemId = null; $('attForm').hidden = true; });
+$('attFormSave').addEventListener('click', () => {
+  const nm = $('attName').value.trim();
+  if (!nm){ $('attName').focus(); return; }
+  const ow = attireOwner(attFormTarget, cur(), attPersonaId);
+  if (!ow) return;
+  const desc = $('attDesc').value.trim();
+  const useNow = !$('attUseNow').parentElement.hidden && $('attUseNow').checked;
+  if (attEditItemId){
+    const it = ow.list.find(x => x.id === attEditItemId);
+    if (it){ it.name = nm; it.desc = desc || nm; }
+    if (useNow){ if (!cur().attires) cur().attires = {}; cur().attires[ow.whoId] = attEditItemId; }
+  } else {
+    seedDefaultAttire(ow);
+    const it = {id: uid(), name: nm, desc: desc || nm, ts: Date.now()};
+    ow.list.push(it);
+    if (useNow){ if (!cur().attires) cur().attires = {}; cur().attires[ow.whoId] = it.id; }
+  }
+  attFormTarget = null; attEditItemId = null; $('attForm').hidden = true;
+  save(); updateAttireChip(); renderAttireDialog();
+});
+
+$('charAttBtn').addEventListener('click', () => {
+  let targetId = editId;
+  if (!targetId){
+    const name = $('ename').value.trim();
+    if (!name){ $('ename').focus(); aiStatus('Enter a character name first to add attires.', true); return; }
+    const nc = Object.assign({id: uid()}, {
+      name, persona:$('epersona').value, scenario:$('escen').value, greeting:$('egreet').value,
+      appearance:$('eapp').value, avatar:editAvatar, avatarCredit:editCredit, avatarPage:editPage,
+      refImage:charRefW.get(), refMode:charRefW.mode(), attires:[]
+    });
+    ensureCharDev(nc); chars.push(nc); targetId = editId = nc.id; save();
+  }
+  $('edlg').close();
+  openAttireDialog(targetId);
+});
+
+$('persAttBtn').addEventListener('click', () => {
+  let targetId = prEditId;
+  if (!targetId){
+    const name = $('prname').value.trim();
+    if (!name){ $('prname').focus(); prStatus('Enter a persona name first to add attires.', true); return; }
+    const np = Object.assign({id: uid()}, {
+      name, bio:$('prbio').value.trim(), appearance:$('prapp').value.trim(), style:$('prstyle').value.trim(),
+      avatar:prAvatar, avatarCredit:prCredit, avatarPage:prPage,
+      refImage:persRefW.get(), refMode:persRefW.mode(), attires:[]
+    });
+    personas.push(np); cur().personaId = np.id; cfg.personaId = np.id;
+    targetId = prEditId = np.id; save();
+  }
+  $('prdlg').close();
+  openAttireDialog('user', targetId);
 });
 
 
