@@ -455,10 +455,25 @@ button[disabled]{opacity:.5;cursor:default}
       <span id="attBadgeTop" class="badge muted"></span>
     </div>
     <label class="chk"><input type="checkbox" id="attAuto"> Auto-add &amp; switch attires as the chat goes</label>
+    <label>Model for scan / image adopt
+      <select id="attModel"></select>
+    </label>
     <p class="hint">Pick which outfit each participant wears in this chat. New outfits mentioned in roleplay are automatically saved to their wardrobe.</p>
     <div id="attList" style="display:flex;flex-direction:column;gap:10px;max-height:52vh;overflow-y:auto;padding-right:2px"></div>
     <div id="attForm" class="aibox" hidden>
       <b id="attFormTitle">Add attire</b>
+      <div class="refbox">
+        <div id="attImgBox" class="refthumb" aria-label="Outfit reference image">👗</div>
+        <div class="refcol">
+          <div class="avbtns">
+            <button type="button" id="attImgUp" class="g">Upload outfit photo</button>
+            <button type="button" id="attAdoptBtn" class="primary">✨ Adopt look</button>
+            <button type="button" id="attImgDel" class="g">Remove</button>
+          </div>
+          <small class="hint">Upload a picture of an outfit and tap "Adopt look" to read its clothing details (requires an image-capable model).</small>
+        </div>
+      </div>
+      <input type="file" id="attImgFile" accept="image/*" hidden>
       <input id="attName" autocomplete="off" placeholder="Attire name (e.g. Casual Hoodie, Battle Armor)">
       <textarea id="attDesc" style="min-height:64px" placeholder="Describe the outfit, colors, accessories, shoes..."></textarea>
       <label class="chk"><input type="checkbox" id="attUseNow" checked> Wear in this chat immediately</label>
@@ -4235,7 +4250,15 @@ const ATTIRE_SYS = 'You track outfits and attires worn in a roleplay. Inspect th
   '{"attires":[{"who":string (character name or user name),"name":string (short outfit name, 2-5 words),"description":string (concise visual description),"wearing_now":boolean}]}. ' +
   'Only include outfits newly put on, changed into, or described in detail. If none, return {"attires":[]}.';
 
-let attFocusWho = '', attPersonaId = '', attFormTarget = null, attEditItemId = null, attBusy = false;
+const ATTIRE_IMG_SYS = 'You are a fashion and roleplay costume describer. Look closely at the attached image and describe ONLY the outfit, clothing, headwear, footwear, accessories, colors, fabrics, and overall style (do not describe the person\'s face or body except as needed for fit). Reply ONLY with one valid JSON object (no markdown fences): ' +
+  '{"name":string (short catchy outfit name, 2-5 words),"description":string (vivid 2-4 sentence description of every visible piece of clothing and accessories)}.';
+let attFocusWho = '', attPersonaId = '', attFormTarget = null, attEditItemId = null, attBusy = false, attFormImg = '';
+function setAttPreview(){
+  const b = $('attImgBox'); if (!b) return;
+  b.innerHTML = '';
+  if (attFormImg){ const im = document.createElement('img'); im.alt = ''; im.src = attFormImg; b.appendChild(im); }
+  else b.textContent = '👗';
+}
 
 function attireOwner(whoId, chat, specificPersonaId){
   if (whoId === 'user'){
@@ -4326,7 +4349,9 @@ async function extractAttiresFromTurn(chat, manual){
     const existing = [attireOwner('user', chat), ...list.map(c => attireOwner(c.id, chat))].filter(Boolean)
       .map(ow => ow.label + ': ' + (ow.list.map(a => a.name).join(', ') || '(none)')).join('\n');
     const prompt = 'Participants: ' + participants + '\nExisting attires:\n' + existing + '\n\nRecent messages:\n' + recent;
-    const raw = await callOnce(prov(), ATTIRE_SYS, prompt);
+    const picked = manual ? resolveAiModel($('attModel')) : {provider: prov(), model: cfg.model};
+    if (!picked.provider.key.trim()) throw new Error('Add an API key for ' + picked.provider.name + ' first.');
+    const raw = await callOnce(picked.provider, ATTIRE_SYS, prompt, {model: picked.model});
     const d = extractJSON(raw);
     let added = 0;
     if (Array.isArray(d.attires)){
@@ -4354,7 +4379,8 @@ function openAttireDialog(focusWhoId, specificPersonaId){
   closeMenu(); closeDrawer();
   attFocusWho = focusWhoId || '';
   attPersonaId = specificPersonaId || '';
-  attFormTarget = null; attEditItemId = null;
+  attFormTarget = null; attEditItemId = null; attFormImg = ''; setAttPreview();
+  populateAiModelSelect($('attModel'), cfg.aiCharModel || '');
   $('attForm').hidden = true;
   setAttStatus('');
   renderAttireDialog();
@@ -4401,6 +4427,7 @@ function renderAttireDialog(){
     addB.onclick = () => {
       attFormTarget = ow.whoId; attEditItemId = null;
       $('attFormTitle').textContent = 'New attire for ' + ow.label;
+      attFormImg = ''; setAttPreview();
       $('attName').value = ''; $('attDesc').value = '';
       $('attUseNow').checked = inChat; $('attUseNow').parentElement.hidden = !inChat;
       $('attForm').hidden = false; $('attName').focus();
@@ -4442,11 +4469,22 @@ function renderAttireDialog(){
           (isDef ? '<span class="badge ok">★ Default</span>' : '');
         row.appendChild(rHead);
 
-        if (item.desc && item.desc !== item.name){
-          const d = document.createElement('div');
-          d.style.fontSize = '12.5px'; d.style.color = 'var(--muted)';
-          d.textContent = item.desc;
-          row.appendChild(d);
+        if (item.image || (item.desc && item.desc !== item.name)){
+          const wrap = document.createElement('div');
+          wrap.style.display = 'flex'; wrap.style.gap = '9px'; wrap.style.alignItems = 'center';
+          if (item.image){
+            const th = document.createElement('img');
+            th.alt = ''; th.src = item.image;
+            th.style.cssText = 'width:46px;height:46px;border-radius:10px;object-fit:cover;flex:none;border:1px solid var(--edge)';
+            wrap.appendChild(th);
+          }
+          if (item.desc && item.desc !== item.name){
+            const d = document.createElement('div');
+            d.style.fontSize = '12.5px'; d.style.color = 'var(--muted)';
+            d.textContent = item.desc;
+            wrap.appendChild(d);
+          }
+          row.appendChild(wrap);
         }
 
         const act = document.createElement('div');
@@ -4473,6 +4511,7 @@ function renderAttireDialog(){
         edB.onclick = () => {
           attFormTarget = ow.whoId; attEditItemId = item.id;
           $('attFormTitle').textContent = 'Edit attire (' + ow.label + ')';
+          attFormImg = item.image || ''; setAttPreview();
           $('attName').value = item.name; $('attDesc').value = item.desc || '';
           $('attUseNow').checked = isWear; $('attUseNow').parentElement.hidden = !inChat;
           $('attForm').hidden = false; $('attName').focus();
@@ -4501,25 +4540,59 @@ $('attireBtn').addEventListener('click', () => openAttireDialog());
 $('attCloseBtn').addEventListener('click', () => $('attdlg').close());
 $('attAuto').addEventListener('change', e => { cfg.autoAttire = e.target.checked; save(); });
 $('attScanBtn').addEventListener('click', () => extractAttiresFromTurn(cur(), true));
-$('attFormCancel').addEventListener('click', () => { attFormTarget = null; attEditItemId = null; $('attForm').hidden = true; });
-$('attFormSave').addEventListener('click', () => {
+$('attImgUp').addEventListener('click', () => $('attImgFile').click());
+$('attImgDel').addEventListener('click', () => { attFormImg = ''; setAttPreview(); });
+$('attImgFile').addEventListener('change', e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => fitImage(r.result, 768).then(u => { attFormImg = u; setAttPreview(); setAttStatus('Outfit photo loaded. Tap "Adopt look" to read its details.'); }).catch(err => setAttStatus(err.message, true));
+  r.readAsDataURL(f);
+});
+$('attAdoptBtn').addEventListener('click', async () => {
+  const m = attFormImg ? /^data:([^;]+);base64,(.+)$/.exec(attFormImg) : null;
+  if (!m){ setAttStatus('Upload an outfit photo first.', true); $('attImgUp').focus(); return; }
+  const picked = resolveAiModel($('attModel'));
+  const P = picked.provider, chosenModel = picked.model;
+  if (!P.key.trim()){ setAttStatus('Add an API key for ' + P.name + ' first under AI providers & models.', true); return; }
+  ['attAdoptBtn','attImgUp','attImgDel','attFormSave'].forEach(id => $(id).disabled = true);
+  $('attAdoptBtn').textContent = 'Reading…';
+  setAttStatus('Analyzing outfit from image (' + modelName(chosenModel, P) + ')…');
+  try{
+    const extra = $('attName').value.trim() ? (' The user hinted the outfit is: "' + $('attName').value.trim() + '".') : '';
+    const raw = await callOnce(P, ATTIRE_IMG_SYS, 'Describe the outfit in this image in detail for roleplay.' + extra, {images:[{mime:m[1], data:m[2]}], model: chosenModel});
+    const d = extractJSON(raw);
+    if (str(d.name)) $('attName').value = str(d.name);
+    if (str(d.description || d.desc)) $('attDesc').value = str(d.description || d.desc);
+    setAttStatus('Adopted outfit look! Review and tap "Save attire".');
+  }catch(e){
+    setAttStatus('Could not adopt look: ' + netMsg(e), true);
+  }finally{
+    ['attAdoptBtn','attImgUp','attImgDel','attFormSave'].forEach(id => $(id).disabled = false);
+    $('attAdoptBtn').textContent = '✨ Adopt look';
+  }
+});
+$('attFormCancel').addEventListener('click', () => { attFormTarget = null; attEditItemId = null; attFormImg = ''; setAttPreview(); $('attForm').hidden = true; });
+$('attFormSave').addEventListener('click', async () => {
   const nm = $('attName').value.trim();
   if (!nm){ $('attName').focus(); return; }
   const ow = attireOwner(attFormTarget, cur(), attPersonaId);
   if (!ow) return;
   const desc = $('attDesc').value.trim();
+  let thumb = '';
+  if (attFormImg){ try{ thumb = await fitImage(attFormImg, 240); }catch(e){ thumb = attFormImg; } }
   const useNow = !$('attUseNow').parentElement.hidden && $('attUseNow').checked;
   if (attEditItemId){
     const it = ow.list.find(x => x.id === attEditItemId);
-    if (it){ it.name = nm; it.desc = desc || nm; }
+    if (it){ it.name = nm; it.desc = desc || nm; it.image = thumb; }
     if (useNow){ if (!cur().attires) cur().attires = {}; cur().attires[ow.whoId] = attEditItemId; }
   } else {
     seedDefaultAttire(ow);
-    const it = {id: uid(), name: nm, desc: desc || nm, ts: Date.now()};
+    const it = {id: uid(), name: nm, desc: desc || nm, image: thumb, ts: Date.now()};
     ow.list.push(it);
     if (useNow){ if (!cur().attires) cur().attires = {}; cur().attires[ow.whoId] = it.id; }
   }
-  attFormTarget = null; attEditItemId = null; $('attForm').hidden = true;
+  attFormTarget = null; attEditItemId = null; attFormImg = ''; setAttPreview(); $('attForm').hidden = true;
   save(); updateAttireChip(); renderAttireDialog();
 });
 
