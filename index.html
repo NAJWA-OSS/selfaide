@@ -417,6 +417,7 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
   #drawer,#scrim,button,form,.ccard,.mm-quick-tile,.mm-recent-item,.mcard,.item,.opt,.tab,.mini-btn{transition:none}
   dialog[open],dialog[open]::backdrop,#mainMenu:not([hidden]),#mmenu:not([hidden]),#pmenu:not([hidden]),.msg.typing::after,.turn.typing::after,.msg.new,.turn.new,#memBtn.busy::after{animation:none}
 }
+#skipBtn{width:38px;height:38px;padding:0;flex:none;font-size:15px}.ts-row{display:flex;gap:6px;align-items:center}.ts-row input[type=number]{width:76px;text-align:center}.ts-pre{display:flex;flex-wrap:wrap;gap:6px}
 </style>
 </head>
 <body>
@@ -532,6 +533,7 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
 
 <form id="form">
   <textarea id="input" rows="1" placeholder="Type a message…" aria-label="Message"></textarea>
+  <button id="skipBtn" class="icon g" type="button" aria-label="Time skip" title="Time skip">⏩</button>
   <button id="sendBtn" class="primary" type="submit">Send</button>
 </form>
 
@@ -588,6 +590,7 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
   </div>
 </dialog>
 
+<dialog id="tsdlg"><div class="sheet"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h2>⏩ Time Skip</h2><span id="tsPreview" class="badge ok">1 hour later</span></div><div class="ts-pre" id="tsPresets"><button type="button" class="mini-btn" data-n="15" data-u="minute">15m</button><button type="button" class="mini-btn" data-n="1" data-u="hour">1h</button><button type="button" class="mini-btn" data-n="3" data-u="hour">3h</button><button type="button" class="mini-btn" data-c="Later that night">Tonight</button><button type="button" class="mini-btn" data-c="The next morning">Next morning</button><button type="button" class="mini-btn" data-n="1" data-u="day">1 day</button><button type="button" class="mini-btn" data-n="1" data-u="week">1 week</button><button type="button" class="mini-btn" data-n="1" data-u="month">1 month</button><button type="button" class="mini-btn" data-n="1" data-u="year">1 year</button></div><div class="ts-row"><button type="button" id="tsMinus" class="g" style="padding:7px 13px">−</button><input id="tsNum" type="number" min="1" max="999" value="1"><button type="button" id="tsPlus" class="g" style="padding:7px 13px">+</button><select id="tsUnit" style="flex:1"><option value="minute">Minutes</option><option value="hour" selected>Hours</option><option value="day">Days</option><option value="week">Weeks</option><option value="month">Months</option><option value="year">Years</option></select></div><label>Or custom time / scene jump (optional)<input id="tsCustom" autocomplete="off" placeholder="e.g. After the festival, Three summers later"></label><label>What happens or where does it pick up? (optional)<textarea id="tsNote" style="min-height:60px" placeholder="e.g. Back at the apartment, everyone is exhausted..."></textarea></label><div class="row"><button type="button" id="tsCancel" class="g">Cancel</button><button type="button" id="tsGo" class="primary">⏩ Skip Time</button></div></div></dialog>
 <dialog id="bkdlg">
   <div class="sheet">
     <h2>Backup &amp; sync</h2>
@@ -1535,6 +1538,7 @@ function buildSystem(chat){
     parts.push('STORY SUMMARY (archived earlier events):\n' + sub(m.summary.trim(), ch, chat));
   }
   const lastUserMsg = [...chat.msgs].reverse().find(x => x.role === 'user');
+  if (lastUserMsg && /^⏩ \[Time Skip:/.test(lastUserMsg.text)) parts.push('TIME SKIP RULE: Advance the timeline cleanly by the requested jump. Use [Narrator] to set the new time/setting and show how the character(s) have moved on or react now. Never write dialogue, thoughts, or actions for ' + u + '.');
   const recalled = recallMemories(chat, lastUserMsg ? lastUserMsg.text : '');
   if (recalled.events.length){
     const evLines = recalled.events.map(ev => {
@@ -2030,7 +2034,7 @@ function canContinue(){
   return last ? last.role === 'model' : !!charOf(c);
 }
 function updateSendLabel(){
-  const btn = $('sendBtn');
+  const btn = $('sendBtn'); if ($('skipBtn')) $('skipBtn').disabled = !!ctrl;
   if (ctrl){ btn.textContent = 'Stop'; btn.type = 'button'; return; }
   btn.textContent = (!$('input').value.trim() && canContinue()) ? 'Continue' : 'Send';
   btn.type = 'submit';
@@ -3452,7 +3456,22 @@ async function generate(chat, isRegen){
   const hist = historyFor(chat, upto);
   if (!hist.length || hist[hist.length - 1].role === 'model'){
     hist.push({role:'user', text: charOf(chat)
-      ? '(' + uname(chat) + ' pauses for a moment. Continue the scene: let the narrator or characters carry on without writing dialogue or actions for ' + uname(chat) + '.)'
+      ? (() => {
+          const u = uname(chat);
+          const lastTxt = chat.msgs.length ? getText(chat.msgs[chat.msgs.length - 1]) : '';
+          const hasConflict = /\b(argue|arguing|angry|mad|furious|shout|yell|scream|glare|accuse|lie|lying|liar|fault|blame|why did you|answer me|tell me|explain|serious|threat|fight|confront|silent|quiet|say something)\b|[?!]{2,}/i.test(lastTxt.slice(-500));
+          const hasQuestion = /\?\s*["”'*\)]*\s*$/.test(lastTxt.trim());
+          const cue = hasConflict
+            ? 'The moment is tense or confrontational—treat ' + u + '\'s silence as holding back or refusing to answer, and let the character react naturally to the silence (e.g. calling it out, pressing them, or reacting to the tension).'
+            : (hasQuestion
+              ? 'A question or expectation is hanging in the air—judge from the emotional tone whether ' + u + ' is hesitating/refusing to answer or thoughtfully letting the character elaborate, and react accordingly.'
+              : 'If the scene feels casual or ongoing, treat this simply as ' + u + ' listening and letting the narrator or characters continue first before ' + u + ' answers; if there is underlying tension, react to the quiet pause accordingly.');
+          return '(' + u + ' did not speak yet. Read the emotional tone and context of the scene above and interpret their silence dynamically:\n' +
+            '- During an argument, confrontation, or tense demand: treat their silence as a pointed or hesitant non-answer and react to it.\n' +
+            '- During casual chat, banter, or storytelling: treat it simply as ' + u + ' letting the other person/narrator continue first before answering.\n' +
+            'Context cue: ' + cue + '\n' +
+            'Rule: NEVER write dialogue, thoughts, or actions for ' + u + '.)';
+        })()
       : '(Continue.)'});
   }
   const P = prov(), req = buildRequest(P, cfg.model, hist, buildSystem(chat));
@@ -4728,6 +4747,16 @@ $('persAttBtn').addEventListener('click', () => {
 });
 
 
+function tsLabel(){const c=$('tsCustom').value.trim();if(c)return c;const n=Math.max(1,parseInt($('tsNum').value,10)||1),u=$('tsUnit').value;return n+' '+u+(n===1?'':'s')+' later';}
+function updateTsPreview(){$('tsPreview').textContent=tsLabel();}
+$('skipBtn').addEventListener('click',()=>{if(ctrl)return;updateTsPreview();$('tsdlg').showModal();});
+$('tsCancel').addEventListener('click',()=>$('tsdlg').close());
+$('tsMinus').addEventListener('click',()=>{$('tsCustom').value='';$('tsNum').value=Math.max(1,(parseInt($('tsNum').value,10)||1)-1);updateTsPreview();});
+$('tsPlus').addEventListener('click',()=>{$('tsCustom').value='';$('tsNum').value=Math.min(999,(parseInt($('tsNum').value,10)||1)+1);updateTsPreview();});
+['tsNum','tsUnit'].forEach(id=>$(id).addEventListener('input',()=>{$('tsCustom').value='';updateTsPreview();}));
+$('tsCustom').addEventListener('input',updateTsPreview);
+$('tsPresets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.c){$('tsCustom').value=b.dataset.c;}else{$('tsCustom').value='';$('tsNum').value=b.dataset.n;$('tsUnit').value=b.dataset.u;}updateTsPreview();});
+$('tsGo').addEventListener('click',()=>{const lbl=tsLabel(),note=$('tsNote').value.trim();$('tsdlg').close();if(needKey())return;$('tsNote').value='';send('⏩ [Time Skip: '+lbl+']'+(note?'\n'+note:''));});
 applyTheme();
 save();
 render();
