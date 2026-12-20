@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>Chat Gemini</title>
+<title>Selfaide</title>
 <style>
 :root{
   --ink:#0e1830; --muted:#4d5b78; --accent:#3a63ff; --accent-ink:#fff; --err:#c4271d; --ok:#18864b;
@@ -419,39 +419,142 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
 }
 #skipBtn{width:38px;height:38px;padding:0;flex:none;font-size:15px}.ts-row{display:flex;gap:6px;align-items:center}.ts-row input[type=number]{width:76px;text-align:center}.ts-pre{display:flex;flex-wrap:wrap;gap:6px}
 .ts-tag{font-size:11.5px;color:var(--accent);font-weight:600;padding:2px 9px;border-radius:999px;background:var(--glass-hi);border:1px solid var(--edge);align-self:flex-start}
+/* c.ai-inspired Adaptive Layout + Right Drawer + Per-Char History */
+#rScrim{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .26s cubic-bezier(.16,1,.3,1);z-index:20}
+#rightDrawer{position:fixed;z-index:22;right:10px;top:calc(env(safe-area-inset-top,0px) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);width:min(310px,86vw);border-radius:28px;background:var(--glass-solid);border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--edge),var(--shadow);display:flex;flex-direction:column;overflow:hidden;will-change:transform;transform:translate3d(115%,0,0);transition:transform .32s cubic-bezier(.16,1,.3,1)}
+body.ropen #rScrim{opacity:1;pointer-events:auto}
+body.ropen #rightDrawer{transform:translate3d(0,0,0)}
+.rd-head{padding:14px 14px 10px;display:flex;align-items:center;gap:11px;border-bottom:1px solid var(--edge-low)}
+.rd-av{width:46px;height:46px;border-radius:50%;flex:none;overflow:hidden;display:grid;place-items:center;font-size:18px;font-weight:750;color:#fff;background:hsl(var(--c,220) 56% 42%);border:1px solid var(--edge)}
+.rd-av img{width:100%;height:100%;object-fit:cover}
+.rd-meta{flex:1;min-width:0} .rd-meta b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .rd-meta small{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd-body{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:4px}
+.rd-new{width:100%;padding:10px 14px;margin-bottom:6px;border-radius:16px;font-size:14px;display:flex;align-items:center;justify-content:center;gap:8px}
+.rd-row{display:flex;align-items:center;gap:10px;width:100%;padding:10px 11px;border-radius:14px;text-align:left;font-size:14px;transition:background-color .16s ease,transform .16s cubic-bezier(.16,1,.3,1)}
+.rd-row:hover{background:var(--glass-hi)} .rd-row:active{transform:scale3d(.97,.97,1)}
+.rd-ico{width:22px;text-align:center;font-size:15px;flex:none}
+.rd-lbl{flex:1;min-width:0;font-weight:550}
+.rd-val{font-size:12px;color:var(--muted);max-width:110px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd-arr{color:var(--muted);font-size:14px}
+.rd-chk{display:flex;align-items:center;gap:10px;padding:10px 11px;border-radius:14px;font-size:13px;color:var(--ink);margin-top:4px;border-top:1px solid var(--edge-low);flex-direction:row}
+.hist-grp{display:flex;align-items:center;gap:8px;padding:10px 10px 4px;font-size:12px;font-weight:700;color:var(--muted);text-transform:none}
+.hist-grp .av{width:22px;height:22px;font-size:10px;margin:0}
+#title{cursor:pointer}
+.mm-grid{display:flex;overflow-x:auto;gap:10px;padding:2px 2px 8px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}
+.ccard{flex:0 0 264px;scroll-snap-align:start;flex-direction:column}
+.ccard-av{width:58px;height:70px;border-radius:14px}
+.mm-quick-grid{display:flex;overflow-x:auto;gap:10px;padding-bottom:4px;scroll-snap-type:x mandatory}
+.mm-quick-tile{flex:0 0 225px;scroll-snap-align:start}
+@media (min-width:760px){.mm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));overflow-x:visible}.mm-quick-grid{display:grid;grid-template-columns:repeat(2,1fr);overflow-x:visible}}
+@media (prefers-reduced-motion:reduce){#rightDrawer,#rScrim{transition:none}}
+/* Selfaide Gray Glass */
+:root{
+  --ink:#18181b;--muted:#52525b;--accent:#3f3f46;--accent-ink:#fafafa;--err:#b91c1c;--ok:#15803d;
+  --bg1:#d4d4d8;--glass:rgba(255,255,255,.54);--glass-hi:rgba(255,255,255,.74);--glass-solid:#e4e4e7;
+  --edge:rgba(255,255,255,.72);--edge-low:rgba(0,0,0,.06);--rim:rgba(0,0,0,.08);
+  --shadow:0 8px 28px rgba(0,0,0,.14);--code:rgba(0,0,0,.06);
+  --me:rgba(63,63,70,.88);--me-ink:#fafafa;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ink:#f4f4f5;--muted:#a1a1aa;--accent:#e4e4e7;--accent-ink:#111113;--err:#f87171;--ok:#4ade80;
+    --bg1:#111113;--glass:rgba(34,34,38,.66);--glass-hi:rgba(54,54,60,.78);--glass-solid:#18181b;
+    --edge:rgba(255,255,255,.14);--edge-low:rgba(255,255,255,.05);--rim:rgba(0,0,0,.55);
+    --shadow:0 10px 32px rgba(0,0,0,.50);--code:rgba(255,255,255,.06);
+    --me:rgba(56,56,62,.86);--me-ink:#f4f4f5;
+  }
+}
+:root[data-theme="dark"]{
+  --ink:#f4f4f5;--muted:#a1a1aa;--accent:#e4e4e7;--accent-ink:#111113;--err:#f87171;--ok:#4ade80;
+  --bg1:#111113;--glass:rgba(34,34,38,.66);--glass-hi:rgba(54,54,60,.78);--glass-solid:#18181b;
+  --edge:rgba(255,255,255,.14);--edge-low:rgba(255,255,255,.05);--rim:rgba(0,0,0,.55);
+  --shadow:0 10px 32px rgba(0,0,0,.50);--code:rgba(255,255,255,.06);
+  --me:rgba(56,56,62,.86);--me-ink:#f4f4f5;
+}
+:root[data-theme="light"]{
+  --ink:#18181b;--muted:#52525b;--accent:#3f3f46;--accent-ink:#fafafa;--err:#b91c1c;--ok:#15803d;
+  --bg1:#d4d4d8;--glass:rgba(255,255,255,.54);--glass-hi:rgba(255,255,255,.74);--glass-solid:#e4e4e7;
+  --edge:rgba(255,255,255,.72);--edge-low:rgba(0,0,0,.06);--rim:rgba(0,0,0,.08);
+  --shadow:0 8px 28px rgba(0,0,0,.14);--code:rgba(0,0,0,.06);
+  --me:rgba(63,63,70,.88);--me-ink:#fafafa;
+}
+header,form,#drawer,#rightDrawer,#mmenu,#pmenu,dialog,.glass,.msg.model,.msg.user,button.g,.ccard,.mm-quick-tile,.mcard,#mmResumeCard,#mmPersonaCard,#mmRecentSection{
+  -webkit-backdrop-filter:blur(18px) saturate(110%);
+  backdrop-filter:blur(18px) saturate(110%);
+}
+header{left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 8px;border-radius:0;border:0;border-bottom:1px solid var(--edge);background:color-mix(in srgb,var(--bg1) 70%,transparent);box-shadow:none}
+.hdr-extra,.rd-ico{display:none}
+#homeBtn,#memBtn,#panelBtn,#skipBtn{width:auto;padding:0 11px;font-size:12.5px;font-weight:600}
+.hdr-av{width:34px;height:34px;border-radius:50%;flex:none;overflow:hidden;display:grid;place-items:center;font-size:13px;font-weight:700;color:#f4f4f5;background:#3f3f46;border:1px solid var(--edge)}
+.hdr-av img{width:100%;height:100%;object-fit:cover}
+form{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);border-radius:999px;padding:5px 6px 5px 12px;background:var(--glass);border:1px solid var(--edge);box-shadow:var(--shadow)}
+button.primary{background:var(--accent);color:var(--accent-ink);box-shadow:none;border-color:transparent}
+.msg{border-radius:18px;padding:11px 14px}
+.msg.model{background:var(--glass);border:1px solid var(--edge);box-shadow:none}
+.msg.user{background:var(--me);color:var(--me-ink);border:1px solid var(--edge);box-shadow:none;border-bottom-right-radius:6px}
+.msg.char{box-shadow:inset 3px 0 0 var(--edge),inset 0 1px 0 var(--edge-low)}
+.who{color:var(--ink);gap:6px;margin-bottom:4px;font-size:12.5px}
+.ai-badge{font-size:10px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--glass-hi);color:var(--muted);border:1px solid var(--edge)}
+.cav,.uav,.av,.rd-av,.ccard-av,.mm-persona-av{background:#3f3f46 !important;color:#f4f4f5}
+#drawer,#rightDrawer{top:0;bottom:0;border-radius:0;border:0;background:color-mix(in srgb,var(--glass-solid) 76%,transparent)}
+#drawer{left:0;border-right:1px solid var(--edge);width:min(310px,84vw)}
+#rightDrawer{right:0;border-left:1px solid var(--edge);width:min(320px,86vw)}
+dialog{background:color-mix(in srgb,var(--glass-solid) 84%,transparent);border:1px solid var(--edge);box-shadow:var(--shadow)}
+dialog::backdrop,#scrim,#rScrim{background:rgba(0,0,0,.46);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.rd-row[hidden]{display:none}.rd-new{background:var(--glass-hi);color:var(--ink);border:1px solid var(--edge);box-shadow:none}
+.mm-wrap{width:min(760px,100%);gap:12px}
+.mm-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0}
+.mm-brand-pill{font-size:17px;font-weight:750;letter-spacing:-.02em;flex:1;min-width:0}
+.mm-actions button{padding:6px 11px;font-size:12.5px}
+.mm-card{background:transparent;border:0;box-shadow:none;padding:4px 0;gap:10px;-webkit-backdrop-filter:none;backdrop-filter:none}
+.mm-sec-head h2{font-size:16px;font-weight:700}
+#mmCharSearch{border-radius:999px;padding:10px 15px;background:var(--glass);border:1px solid var(--edge)}
+.mm-grid{display:flex;overflow-x:auto;gap:10px;padding:2px 0 8px;scroll-snap-type:x mandatory}
+.mm-grid .none{width:100%}
+.ccard{flex:0 0 286px;flex-direction:row;align-items:stretch;gap:11px;padding:10px;border-radius:18px;background:var(--glass);border:1px solid var(--edge)}
+.ccard-av{width:76px;height:98px;border-radius:13px;flex:none;font-size:24px}
+.ccard-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ccard-meta b{font-size:14.5px}.ccard-meta small{color:var(--muted);font-weight:500}
+.ccard-desc{font-size:12px;-webkit-line-clamp:2;min-height:0}
+.ccard-foot{padding-top:4px;gap:5px}
+.ccard-foot .primary{padding:5px 10px;font-size:12px;border-radius:10px;box-shadow:none}
+.ccard-foot .g{padding:5px 8px;font-size:12px;border-radius:10px}
+.mm-quick-grid{display:flex;overflow-x:auto;gap:10px;padding:2px 0}
+.mm-quick-tile{flex:0 0 185px;flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:108px;border-radius:18px;background:var(--glass);border:1px solid var(--edge)}
+#mmResumeCard,#mmPersonaCard,#mmRecentSection{background:var(--glass);border:1px solid var(--edge);border-radius:18px;padding:12px 14px}
 </style>
 </head>
 <body>
 <header>
   <button id="menuBtn" class="icon g" type="button" aria-label="Chat history" title="Chat History">☰</button>
-  <button id="homeBtn" class="icon g" type="button" aria-label="Main Menu" title="Main Menu">⌂</button>
-  <h1><span id="title">New chat</span><div class="chips"><button type="button" class="chip" id="modelBtn" aria-haspopup="listbox" aria-expanded="false"><span id="modelLabel"></span> ▾</button><button type="button" class="chip att" id="attireBtn" title="Choose attires for this chat">👗 <span id="attireLabel">Outfits</span></button></div></h1>
-  <button id="memBtn" class="icon g" type="button" aria-label="Memory and character state" title="Memory & Character State">🧠</button>
-  <button id="grpBtn" class="icon g" type="button" aria-label="Choose or add character" title="Choose / Add Character">👥</button>
-  <button id="newBtn" class="icon g" type="button" aria-label="New chat" title="New Chat">+</button>
-  <button id="setBtn" class="icon g" type="button" aria-label="Settings" title="Settings & Persona">⚙</button>
+  <button id="homeBtn" class="icon g" type="button" aria-label="Main Menu" title="Home">Home</button>
+  <div id="hdrAv" class="hdr-av">AI</div>
+  <h1><span id="title">New chat</span><div class="chips"><button type="button" class="chip" id="modelBtn" aria-haspopup="listbox" aria-expanded="false"><span id="modelLabel"></span> ▾</button><button type="button" class="chip att" id="attireBtn" title="Choose attires for this chat"><span id="attireLabel">Outfits</span></button></div></h1>
+  <button id="memBtn" class="icon g" type="button" aria-label="Memory and character state" title="Memory & Character State">Memory</button>
+  <button id="grpBtn" class="icon g hdr-extra" type="button" aria-label="Choose or add character" title="Choose / Add Character">👥</button>
+  <button id="newBtn" class="icon g hdr-extra" type="button" aria-label="New chat" title="New Chat">+</button>
+  <button id="setBtn" class="icon g hdr-extra" type="button" aria-label="Settings" title="Settings & Persona">⚙</button>
+  <button id="panelBtn" class="icon g" type="button" aria-label="Character & chat panel" title="Character & Chat Info">•••</button>
 </header>
 
 <section id="mainMenu" aria-label="Main Menu">
   <div class="mm-wrap">
     <!-- Top Hero & Quick Controls -->
-    <div class="mm-bar glass">
-      <div class="mm-brand">
-        <h1>✨ Chat Gemini <span class="badge">Studio</span></h1>
-        <small>Interactive Roleplay, Multi-Character Scenes &amp; Persistent Memory</small>
-      </div>
+    <div class="mm-top">
+      <button type="button" id="mmMenuBtn" class="icon g" title="All Chat History">☰</button>
+      <div class="mm-brand-pill">Selfaide</div>
       <div class="mm-actions">
-        <button type="button" id="mmModelBtn" class="g" aria-haspopup="listbox" aria-expanded="false" title="Switch AI Model">🤖 <span id="mmModelLabel"></span> ▾</button>
-        <button type="button" id="mmMemBtn" class="g" title="Memory, Events & Character Growth">🧠 Memory</button>
-        <button type="button" id="mmProvBtn" class="g" title="API Keys & AI Providers">🔌 Providers</button>
-        <button type="button" id="mmSetBtn" class="primary" title="Settings & Your Persona">⚙ Settings</button>
+        <button type="button" id="mmModelBtn" class="g" aria-haspopup="listbox" aria-expanded="false" title="Switch AI Model"><span id="mmModelLabel"></span> ▾</button>
+        <button type="button" id="mmMemBtn" class="g" title="Memory">Memory</button>
+        <button type="button" id="mmProvBtn" class="g" title="Providers">Providers</button>
+        <button type="button" id="mmSetBtn" class="g" title="Settings">Settings</button>
       </div>
     </div>
 
     <!-- Resume Active Story Banner -->
     <div id="mmResumeCard" class="mm-card glass" hidden>
       <div class="mm-sec-head">
-        <h2>📖 Active Story</h2>
+        <h2>Active Story</h2>
         <button type="button" id="mmHistoryBtn" class="mini-btn">All History ▾</button>
       </div>
       <div class="mm-resume">
@@ -467,7 +570,7 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
     <!-- Your Persona Card -->
     <div id="mmPersonaCard" class="mm-card glass">
       <div class="mm-sec-head">
-        <h2>🎭 Your Persona</h2>
+        <h2>Your Persona</h2>
         <div class="row" style="gap:6px">
           <button type="button" id="mmSwitchPersonaBtn" class="mini-btn">Switch / Manage</button>
           <button type="button" id="mmNewPersonaBtn" class="mini-btn on">+ Make Persona</button>
@@ -485,31 +588,31 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
     <!-- Choose Character Roster -->
     <div class="mm-card glass">
       <div class="mm-sec-head">
-        <h2>👥 Choose Character <span id="mmCharCount" class="badge muted">0</span></h2>
+        <h2>Choose Character <span id="mmCharCount" class="badge muted">0</span></h2>
         <div class="row" style="gap:6px">
-          <button type="button" id="mmGroupToggle" class="mini-btn" title="Select multiple characters for a group scene">✨ Group Select: Off</button>
+          <button type="button" id="mmGroupToggle" class="mini-btn" title="Select multiple characters for a group scene">Group Select: Off</button>
         </div>
       </div>
 
       <div class="mm-quick-grid">
         <button type="button" id="mmCreateCharBtn" class="mm-quick-tile dashed">
-          <span class="mm-quick-ico">➕</span>
+          <span class="mm-quick-ico">+</span>
           <span><b>Create New Character</b><small>AI Auto-create, web search, or custom sheet</small></span>
         </button>
         <button type="button" id="mmPlainChatBtn" class="mm-quick-tile">
-          <span class="mm-quick-ico">💬</span>
+          <span class="mm-quick-ico">AI</span>
           <span><b>Plain Assistant Chat</b><small>Start a clean chat without a roleplay character</small></span>
         </button>
       </div>
 
-      <input id="mmCharSearch" autocomplete="off" placeholder="🔍 Search characters by name, personality, scenario, or story arc...">
+      <input id="mmCharSearch" autocomplete="off" placeholder="Search characters by name, personality, scenario, or story arc...">
       <div id="mmCharGrid" class="mm-grid"></div>
     </div>
 
     <!-- Recent Stories -->
     <div id="mmRecentSection" class="mm-card glass" hidden>
       <div class="mm-sec-head">
-        <h2>🕒 Recent Conversations</h2>
+        <h2>Recent Conversations</h2>
         <button type="button" id="mmDrawerOpenBtn" class="mini-btn">Open Drawer</button>
       </div>
       <div id="mmRecentList" class="mm-recent-list"></div>
@@ -533,26 +636,29 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
 <main id="log" aria-live="polite"></main>
 
 <form id="form">
-  <textarea id="input" rows="1" placeholder="Type a message…" aria-label="Message"></textarea>
-  <button id="skipBtn" class="icon g" type="button" aria-label="Time skip" title="Time skip">⏩</button>
+  <textarea id="input" rows="1" placeholder="Message…" aria-label="Message"></textarea>
+  <button id="skipBtn" class="icon g" type="button" aria-label="Time skip" title="Time skip">Skip</button>
   <button id="sendBtn" class="primary" type="submit">Send</button>
 </form>
 
 <div id="scrim"></div>
 <aside id="drawer" aria-label="Chat history">
   <div class="dhead">
-    <button id="drawerHomeBtn" class="g" type="button" title="Back to Main Menu">⌂ Menu</button>
+    <button id="drawerHomeBtn" class="g" type="button" title="Back to Main Menu">Home</button>
     <button id="newBtn2" class="primary" type="button">+ New</button>
     <button id="closeDrawer" class="g icon" type="button" aria-label="Close">✕</button>
   </div>
+  <div class="tabs" style="margin:0 10px 6px"><button type="button" class="tab on" id="hTabChar">This Character</button><button type="button" class="tab" id="hTabAll">All (By Char)</button></div>
   <div id="list"></div>
 </aside>
+<div id="rScrim"></div>
+<aside id="rightDrawer" aria-label="Character and chat controls"><div class="rd-head"><div id="rdAv" class="rd-av">AI</div><div class="rd-meta"><b id="rdName">Chat</b><small id="rdSub">Ready</small></div><button id="rdClose" class="g icon" type="button" aria-label="Close">✕</button></div><div class="rd-body"><button id="rdNewBtn" type="button" class="primary rd-new">New chat</button><button id="rdHistBtn" type="button" class="rd-row"><span class="rd-ico">🕒</span><span class="rd-lbl">History</span><span id="rdHistVal" class="rd-val"></span><span class="rd-arr">›</span></button><button id="rdAttBtn" type="button" class="rd-row"><span class="rd-ico">Outfit</span><span class="rd-lbl">Attire</span><span id="rdAttVal" class="rd-val"></span><span class="rd-arr">›</span></button><button id="rdMemBtn" type="button" class="rd-row"><span class="rd-ico">🧠</span><span class="rd-lbl">Memory &amp; Pinned</span><span id="rdMemVal" class="rd-val"></span><span class="rd-arr">›</span></button><button id="rdPersBtn" type="button" class="rd-row"><span class="rd-ico">🎭</span><span class="rd-lbl">Persona</span><span id="rdPersVal" class="rd-val"></span><span class="rd-arr">›</span></button><button id="rdModBtn" type="button" class="rd-row"><span class="rd-ico">🤖</span><span class="rd-lbl">Model / Style</span><span id="rdModVal" class="rd-val"></span><span class="rd-arr">›</span></button><button id="rdGrpBtn" type="button" class="rd-row"><span class="rd-ico">👥</span><span class="rd-lbl">Scene Characters</span><span id="rdGrpVal" class="rd-val"></span><span class="rd-arr">›</span></button><button id="rdEditBtn" type="button" class="rd-row"><span class="rd-lbl">Customize / Edit</span><span class="rd-val"></span><span class="rd-arr">›</span></button><button id="rdProvBtn" type="button" class="rd-row"><span class="rd-lbl">Providers &amp; Keys</span><span class="rd-val"></span><span class="rd-arr">›</span></button><button id="rdSetBtn" type="button" class="rd-row"><span class="rd-lbl">Settings &amp; Backup</span><span class="rd-val"></span><span class="rd-arr">›</span></button><label class="rd-chk"><input type="checkbox" id="rdNpcChk"><span><b>Dynamic NPCs</b><br><small style="color:var(--muted)">Let side characters naturally chime in</small></span></label></div></aside>
 
 <!-- Memory & Character System Hub -->
 <dialog id="attdlg">
   <div class="sheet">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-      <h2>👗 Attires &amp; Outfits</h2>
+      <h2>Attires &amp; Outfits</h2>
       <span id="attBadgeTop" class="badge muted"></span>
     </div>
     <label class="chk"><input type="checkbox" id="attAuto"> Auto-add &amp; switch attires as the chat goes</label>
@@ -564,11 +670,11 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
     <div id="attForm" class="aibox" hidden>
       <b id="attFormTitle">Add attire</b>
       <div class="refbox">
-        <div id="attImgBox" class="refthumb" aria-label="Outfit reference image">👗</div>
+        <div id="attImgBox" class="refthumb" aria-label="Outfit reference image">Outfit</div>
         <div class="refcol">
           <div class="avbtns">
             <button type="button" id="attImgUp" class="g">Upload outfit photo</button>
-            <button type="button" id="attAdoptBtn" class="primary">✨ Adopt look</button>
+            <button type="button" id="attAdoptBtn" class="primary">Adopt look</button>
             <button type="button" id="attImgDel" class="g">Remove</button>
           </div>
           <small class="hint">Upload a picture of an outfit and tap "Adopt look" to read its clothing details (requires an image-capable model).</small>
@@ -585,13 +691,13 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
     </div>
     <p class="hint" id="attStatus" role="status"></p>
     <div class="row" style="flex-wrap:wrap">
-      <button type="button" id="attScanBtn" class="g" style="margin-right:auto">✨ Scan recent chat</button>
+      <button type="button" id="attScanBtn" class="g" style="margin-right:auto">Scan recent chat</button>
       <button type="button" id="attCloseBtn" class="primary">Done</button>
     </div>
   </div>
 </dialog>
 
-<dialog id="tsdlg"><div class="sheet"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h2>⏩ Time Skip</h2><span id="tsPreview" class="badge ok">1 hour later</span></div><div class="ts-pre" id="tsPresets"><button type="button" class="mini-btn" data-n="15" data-u="minute">15m</button><button type="button" class="mini-btn" data-n="1" data-u="hour">1h</button><button type="button" class="mini-btn" data-n="3" data-u="hour">3h</button><button type="button" class="mini-btn" data-c="Later that night">Tonight</button><button type="button" class="mini-btn" data-c="The next morning">Next morning</button><button type="button" class="mini-btn" data-n="1" data-u="day">1 day</button><button type="button" class="mini-btn" data-n="1" data-u="week">1 week</button><button type="button" class="mini-btn" data-n="1" data-u="month">1 month</button><button type="button" class="mini-btn" data-n="1" data-u="year">1 year</button></div><div class="ts-row"><button type="button" id="tsMinus" class="g" style="padding:7px 13px">−</button><input id="tsNum" type="number" min="1" max="999" value="1"><button type="button" id="tsPlus" class="g" style="padding:7px 13px">+</button><select id="tsUnit" style="flex:1"><option value="minute">Minutes</option><option value="hour" selected>Hours</option><option value="day">Days</option><option value="week">Weeks</option><option value="month">Months</option><option value="year">Years</option></select></div><label>Or custom time / scene jump (optional)<input id="tsCustom" autocomplete="off" placeholder="e.g. After the festival, Three summers later"></label><label>What happens or where does it pick up? (optional)<textarea id="tsNote" style="min-height:60px" placeholder="e.g. Back at the apartment, everyone is exhausted..."></textarea></label><div class="row"><button type="button" id="tsCancel" class="g">Cancel</button><button type="button" id="tsGo" class="primary">⏩ Skip Time</button></div></div></dialog>
+<dialog id="tsdlg"><div class="sheet"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><h2>Time Skip</h2><span id="tsPreview" class="badge ok">1 hour later</span></div><div class="ts-pre" id="tsPresets"><button type="button" class="mini-btn" data-n="15" data-u="minute">15m</button><button type="button" class="mini-btn" data-n="1" data-u="hour">1h</button><button type="button" class="mini-btn" data-n="3" data-u="hour">3h</button><button type="button" class="mini-btn" data-c="Later that night">Tonight</button><button type="button" class="mini-btn" data-c="The next morning">Next morning</button><button type="button" class="mini-btn" data-n="1" data-u="day">1 day</button><button type="button" class="mini-btn" data-n="1" data-u="week">1 week</button><button type="button" class="mini-btn" data-n="1" data-u="month">1 month</button><button type="button" class="mini-btn" data-n="1" data-u="year">1 year</button></div><div class="ts-row"><button type="button" id="tsMinus" class="g" style="padding:7px 13px">−</button><input id="tsNum" type="number" min="1" max="999" value="1"><button type="button" id="tsPlus" class="g" style="padding:7px 13px">+</button><select id="tsUnit" style="flex:1"><option value="minute">Minutes</option><option value="hour" selected>Hours</option><option value="day">Days</option><option value="week">Weeks</option><option value="month">Months</option><option value="year">Years</option></select></div><label>Or custom time / scene jump (optional)<input id="tsCustom" autocomplete="off" placeholder="e.g. After the festival, Three summers later"></label><label>What happens or where does it pick up? (optional)<textarea id="tsNote" style="min-height:60px" placeholder="e.g. Back at the apartment, everyone is exhausted..."></textarea></label><div class="row"><button type="button" id="tsCancel" class="g">Cancel</button><button type="button" id="tsGo" class="primary">Skip Time</button></div></div></dialog>
 <dialog id="bkdlg">
   <div class="sheet">
     <h2>Backup &amp; sync</h2>
@@ -677,14 +783,14 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
       <div class="row" style="flex-wrap:wrap">
         <button type="button" id="memResetBtn" class="g" style="margin-right:auto">Reset chat memory</button>
         <button type="button" id="memSaveSummary" class="g">Save notes</button>
-        <button type="button" id="memSyncBtn" class="primary">✨ Summarize &amp; Extract</button>
+        <button type="button" id="memSyncBtn" class="primary">Summarize &amp; Extract</button>
       </div>
     </div>
 
     <!-- Tab 2: Long-Term Memory, Important Events & Recall -->
     <div id="mpanel-ltm" class="panel" hidden>
       <div class="row" style="gap:6px">
-        <input id="memRecallQ" autocomplete="off" placeholder="🔍 Recall or filter past events & memories..." style="flex:1;min-width:0">
+        <input id="memRecallQ" autocomplete="off" placeholder="Recall or filter past events & memories..." style="flex:1;min-width:0">
         <button type="button" id="memRecallClear" class="g" style="padding:6px 10px">Clear</button>
       </div>
       <p class="hint" id="recallHint">Relevant past events are automatically recalled into replies. Tap <b>Recall next</b> to force-surface any memory on the next turn.</p>
@@ -955,7 +1061,7 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
           <option value="none">No image</option>
         </select>
       </label>
-      <button type="button" id="prGo" class="primary">✨ Auto-create</button>
+      <button type="button" id="prGo" class="primary">Auto-create</button>
       <p class="hint" id="prStatus" role="status"></p>
     </div>
     <div class="avrow">
@@ -995,7 +1101,7 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
     <label>Appearance
       <textarea id="prapp" style="min-height:64px" placeholder="Hair, eyes, clothing, style. Also used for the generated image."></textarea>
     </label>
-    <button type="button" id="persAttBtn" class="g">👗 Manage attires / outfits…</button>
+    <button type="button" id="persAttBtn" class="g">Manage attires / outfits…</button>
     <label>Speaking style and mannerisms
       <textarea id="prstyle" style="min-height:64px" placeholder="How you talk and act, habits, quirks"></textarea>
     </label>
@@ -1026,7 +1132,7 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
           <option value="none">No image</option>
         </select>
       </label>
-      <button type="button" id="aiGo" class="primary">✨ Auto-create</button>
+      <button type="button" id="aiGo" class="primary">Auto-create</button>
       <p class="hint" id="aiStatus" role="status"></p>
     </div>
     <div class="avrow">
@@ -1072,8 +1178,8 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
     <label>Appearance (for the image)
       <textarea id="eapp" style="min-height:64px" placeholder="Hair, eyes, clothing, style."></textarea>
     </label>
-    <button type="button" id="charAttBtn" class="g">👗 Manage attires / outfits…</button>
-    <button type="button" id="charAdvBtn" class="g">🧠 Relationships &amp; persistent growth…</button>
+    <button type="button" id="charAttBtn" class="g">Manage attires / outfits…</button>
+    <button type="button" id="charAdvBtn" class="g">Relationships &amp; persistent growth…</button>
     <p class="hint">Start parts with [Narrator] or [Name] so they show up as narration text or each character's own bubble. {{user}} becomes your name and {{char}} the character's name.</p>
     <div class="row">
       <button type="button" id="edel" class="g" style="margin-right:auto">Delete</button>
@@ -1090,7 +1196,7 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
     <p class="hint">API keys and model lists are managed here. Keys are stored only on this device and sent straight to the provider you choose.</p>
     <div class="aibox" style="gap:7px">
       <div class="subsec" style="margin:0">
-        <span>🎭 Your Persona</span>
+        <span>Your Persona</span>
         <span id="setPersonaBadge" class="badge">None</span>
       </div>
       <div class="row" style="gap:6px;flex-wrap:wrap">
@@ -1099,8 +1205,8 @@ dialog[open]::backdrop{animation:fadeIn .18s ease-out}
       </div>
       <p class="hint">Create your own roleplay persona (name, appearance, bio, speaking style) or switch between saved personas per chat.</p>
     </div>
-    <button type="button" id="memOpenFromSet" class="g">🧠 Memory &amp; character database…</button>
-    <button type="button" id="bkOpenFromSet" class="g">☁ Backup &amp; sync…</button>
+    <button type="button" id="memOpenFromSet" class="g">Memory &amp; character database…</button>
+    <button type="button" id="bkOpenFromSet" class="g">Backup &amp; sync…</button>
     <label class="chk"><input type="checkbox" id="autoMem"> Automatic memory &amp; character tracking</label>
     <p class="hint">Memory belongs to one chat only. Every new chat starts with a clean memory.</p>
     <label><span>Short-term memory window: <span id="stmVal">14</span> messages</span>
@@ -1467,6 +1573,7 @@ function buildSystem(chat){
       '[' + ch.name + '] "You came after all," they said quietly.\n' +
       'Never write a part for ' + u + ' (their dialogue, thoughts, or actions); let ' + u + ' decide those. ' +
       'Reply in the language ' + u + ' uses.');
+    if (cfg.autoNpc !== false) parts.push('ADAPTIVE SIDE CHARACTERS & NPCs: The world around ' + u + ' and ' + who + ' is alive. Whenever the scene naturally calls for it (such as a waiter, barista, guard, classmate, coworker, shopkeeper, or passerby), let side characters or NPCs chime in, react, or interact naturally without waiting for ' + u + ' to create or name them. Give each speaking NPC a clear [Name] or [Role] tag so they get their own speech bubble and distinct voice. Keep focus on the main character(s) and let NPCs enter/exit naturally.');
     list.forEach(c => { if ((c.persona || '').trim()) parts.push((many ? 'Character: ' + c.name + (c === ch ? ' (the story lead)' : '') + '\n' : 'Character and background:\n') + sub(c.persona, c, chat)); });
     const scs = (many ? [ch] : list).filter(c => (c.scenario || '').trim());
     if (scs.length) parts.push((many ? 'Current scene (the story follows ' + ch.name + '):\n' : 'Scenario:\n') + scs.map(c => sub(c.scenario, c, chat)).join('\n'));
@@ -1539,7 +1646,7 @@ function buildSystem(chat){
     parts.push('STORY SUMMARY (archived earlier events):\n' + sub(m.summary.trim(), ch, chat));
   }
   const lastUserMsg = [...chat.msgs].reverse().find(x => x.role === 'user');
-  if (lastUserMsg && /^⏩ \[Time Skip:/.test(lastUserMsg.text)) parts.push('TIME SKIP RULE: Advance the timeline cleanly by the requested jump. Use [Narrator] to set the new time/setting and show how the character(s) have moved on or react now. Never write dialogue, thoughts, or actions for ' + u + '.');
+  if (lastUserMsg && /^\[Time Skip:/.test(lastUserMsg.text)) parts.push('TIME SKIP RULE: Advance the timeline cleanly by the requested jump. Use [Narrator] to set the new time/setting and show how the character(s) have moved on or react now. Never write dialogue, thoughts, or actions for ' + u + '.');
   const recalled = recallMemories(chat, lastUserMsg ? lastUserMsg.text : '');
   if (recalled.events.length){
     const evLines = recalled.events.map(ev => {
@@ -1890,7 +1997,7 @@ function paintTurn(el, text){
   if (!segs){ el.innerHTML = text ? '<div class="msg model">' + fmt(text) + '</div>' : ''; return; }
   el.innerHTML = segs.map(sg => sg.narr
     ? '<div class="narr">' + fmt(sg.text) + '</div>'
-    : '<div class="msg model char" style="--c:' + hueOf(sg.name) + '">' + cavHTML(sg.name) + '<div class="who"><span>' + esc(sg.name) + '</span></div>' + fmt(sg.text) + '</div>'
+    : '<div class="msg model char" style="--c:' + hueOf(sg.name) + '">' + cavHTML(sg.name) + '<div class="who"><span>' + esc(sg.name) + '</span><span class="ai-badge">Selfaide</span></div>' + fmt(sg.text) + '</div>'
   ).join('');
 }
 function addBubble(role, text, err, anim){
@@ -1971,12 +2078,12 @@ function render(){
   }
   c.msgs.forEach((m, i) => {
     const b = addBubble(m.role, getText(m));
-    if (m.timeSkip && m.timeSkip.label){ const tag = document.createElement('div'); tag.className = 'ts-tag'; tag.textContent = '⏩ ' + m.timeSkip.label; b.prepend(tag); }
+    if (m.timeSkip && m.timeSkip.label){ const tag = document.createElement('div'); tag.className = 'ts-tag'; tag.textContent = '' + m.timeSkip.label; b.prepend(tag); }
     b.dataset.i = i;
     if (m.role === 'model' && i === c.msgs.length - 1 && (i > 0 || m.timeSkip)) addControls(b, m);
   });
   $('title').textContent = c.title || 'New chat';
-  $('modelLabel').textContent = modelLabel();
+  $('modelLabel').textContent = modelLabel(); updateHdrAv();
   updateAttireChip();
   log.scrollTop = log.scrollHeight;
   renderList();
@@ -1988,7 +2095,52 @@ function ago(t){
   if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit'});
   return d.toLocaleDateString('en-US', {day:'numeric', month:'short'});
 }
+let histScope = 'char';
+function chatGroupKey(c){ const ch = leadOf(c); return ch ? ch.id : '__plain__'; }
+function mkHistRow(c){
+  const row = document.createElement('div');
+  row.className = 'item' + (c.id === curId ? ' cur' : '');
+  const t = document.createElement('button'); t.className = 't'; t.type = 'button';
+  t.innerHTML = '<b></b><small></small>';
+  t.firstChild.textContent = c.title || 'Untitled';
+  t.lastChild.textContent = ago(c.updated) + ' · ' + c.msgs.length + ' msgs';
+  t.onclick = () => { openChat(c.id); closeDrawer(); };
+  const del = document.createElement('button'); del.className = 'del'; del.type = 'button'; del.textContent = 'Delete';
+  let armed = null;
+  del.onclick = () => { if (!armed){ del.textContent = 'Sure?'; del.classList.add('sure'); armed = setTimeout(() => { armed = null; del.textContent = 'Delete'; del.classList.remove('sure'); }, 2500); } else { clearTimeout(armed); removeChat(c.id); } };
+  row.append(t, del); return row;
+}
 function renderList(){
+  const box = $('list'); box.innerHTML = '';
+  if ($('hTabChar')){ $('hTabChar').classList.toggle('on', histScope === 'char'); $('hTabAll').classList.toggle('on', histScope === 'all'); }
+  const shown = chats.filter(c => c.msgs.length).sort((a, b) => b.updated - a.updated);
+  if (!shown.length){ box.innerHTML = '<div class="none">No history yet.<br>Chats you send will show up here.</div>'; return; }
+  const activeIds = charsOf(cur()).map(x => x.id);
+  if (histScope === 'char'){
+    const filtered = activeIds.length
+      ? shown.filter(c => (c.charIds || (c.charId ? [c.charId] : [])).some(id => activeIds.includes(id)))
+      : shown.filter(c => !charsOf(c).length);
+    if (!filtered.length){
+      box.innerHTML = '<div class="none">No saved chats for this character yet.</div>';
+      const sw = document.createElement('button'); sw.type = 'button'; sw.className = 'g'; sw.style.margin = '0 auto'; sw.textContent = 'Show all characters';
+      sw.onclick = () => { histScope = 'all'; renderList(); };
+      box.appendChild(sw); return;
+    }
+    filtered.forEach(c => box.appendChild(mkHistRow(c)));
+  } else {
+    const groups = new Map();
+    shown.forEach(c => { const k = chatGroupKey(c); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); });
+    groups.forEach((arr, k) => {
+      const ch = k === '__plain__' ? null : chars.find(x => x.id === k);
+      const hd = document.createElement('div'); hd.className = 'hist-grp';
+      hd.appendChild(avEl(ch ? ch.name : 'Chat', ch ? ch.avatar : ''));
+      const sp = document.createElement('span'); sp.textContent = (ch ? ch.name : 'Plain Chats') + ' (' + arr.length + ')';
+      hd.appendChild(sp); box.appendChild(hd);
+      arr.forEach(c => box.appendChild(mkHistRow(c)));
+    });
+  }
+}
+function _unusedRenderList(){
   const box = $('list');
   box.innerHTML = '';
   const shown = chats.filter(c => c.msgs.length).sort((a, b) => b.updated - a.updated);
@@ -2122,7 +2274,7 @@ function renderEventsAndLtm(){
       head.className = 'mhead-row';
       head.innerHTML = '<span class="badge' + sigCls + '">' + esc((ev.significance || 'notable').toUpperCase()) + '</span>' +
         (ev.turnIndex ? '<span class="badge muted">Turn ' + ev.turnIndex + '</span>' : '') +
-        (ev.location ? '<span class="badge muted">📍 ' + esc(ev.location) + '</span>' : '') +
+        (ev.location ? '<span class="badge muted">@ ' + esc(ev.location) + '</span>' : '') +
         (ev._scope === 'global' ? '<span class="badge muted">Past Story</span>' : '');
 
       const titleEl = document.createElement('div');
@@ -2145,7 +2297,7 @@ function renderEventsAndLtm(){
 
         const pinB = document.createElement('button');
         pinB.type = 'button'; pinB.className = 'mini-btn' + (ev.pinned ? ' on' : '');
-        pinB.textContent = ev.pinned ? '📌 Pinned' : 'Pin';
+        pinB.textContent = ev.pinned ? 'Pinned' : 'Pin';
         pinB.onclick = () => { ev.pinned = !ev.pinned; save(); renderEventsAndLtm(); };
 
         const delB = document.createElement('button');
@@ -2189,7 +2341,7 @@ function renderEventsAndLtm(){
 
         const pinB = document.createElement('button');
         pinB.type = 'button'; pinB.className = 'mini-btn' + (item.pinned ? ' on' : '');
-        pinB.textContent = item.pinned ? '📌 Pinned' : 'Pin';
+        pinB.textContent = item.pinned ? 'Pinned' : 'Pin';
         pinB.onclick = () => { item.pinned = !item.pinned; save(); renderEventsAndLtm(); };
 
         const globB = document.createElement('button');
@@ -2936,7 +3088,7 @@ async function makeAvatar(prompt){
 const imgPrompt = () => 'Portrait illustration, head and shoulders, square composition, of a fictional roleplay character named ' +
   $('ename').value.trim() + '. ' + ($('eapp').value.trim() || $('epersona').value.trim().slice(0, 300)) +
   '. Clean simple background, no text, no watermark.';
-function aiBusy(b){ ['aiGo','aiModel','avGen','avUp','avDel','avSearch'].forEach(id => $(id).disabled = b); $('aiGo').textContent = b ? 'Working…' : '✨ Auto-create'; }
+function aiBusy(b){ ['aiGo','aiModel','avGen','avUp','avDel','avSearch'].forEach(id => $(id).disabled = b); $('aiGo').textContent = b ? 'Working…' : 'Auto-create'; }
 const netMsg = e => (e instanceof TypeError) ? 'Connection failed. Check your internet, or the provider blocks browser access (CORS).' : e.message;
 const str = v => typeof v === 'string' ? v.trim() : (v == null ? '' : JSON.stringify(v));
 
@@ -3272,7 +3424,7 @@ function setPav(){
   } else box.textContent = ($('prname').value.trim()[0] || '?').toUpperCase();
 }
 const showPrCredit = () => fillCredit($('prCredit'), prCredit, prPage);
-function prBusy(b){ ['prGo','prModel','pavUp','pavSearch','pavGen','pavDel'].forEach(id => $(id).disabled = b); $('prGo').textContent = b ? 'Working…' : '✨ Auto-create'; }
+function prBusy(b){ ['prGo','prModel','pavUp','pavSearch','pavGen','pavDel'].forEach(id => $(id).disabled = b); $('prGo').textContent = b ? 'Working…' : 'Auto-create'; }
 const prImgPrompt = () => 'Portrait illustration, head and shoulders, square composition, of a roleplay persona named ' +
   $('prname').value.trim() + '. ' + ($('prapp').value.trim() || $('prbio').value.trim().slice(0, 300)) +
   '. Clean simple background, no text, no watermark.';
@@ -3945,7 +4097,7 @@ function renderMainMenu(){
     $('mmPersonaBio').textContent = pDetails ? pDetails.slice(0, 140) + (pDetails.length > 140 ? '…' : '') : 'Active persona for your roleplay chats.';
   } else {
     pavBox.style.setProperty('--c', 225);
-    pavBox.textContent = '👤';
+    pavBox.textContent = 'U';
     $('mmPersonaName').textContent = 'Default User (No Persona Set)';
     $('mmPersonaBio').textContent = 'Tap "+ Make Persona" to craft your character identity, look, and speaking style.';
   }
@@ -3957,7 +4109,7 @@ function renderMainMenu(){
     : chars;
   $('mmCharCount').textContent = chars.length;
   $('mmGroupToggle').classList.toggle('on', mmGroupMode);
-  $('mmGroupToggle').textContent = mmGroupMode ? '✓ Group Select: On' : '✨ Group Select: Off';
+  $('mmGroupToggle').textContent = mmGroupMode ? '✓ Group Select: On' : 'Group Select: Off';
 
   // Prune deleted characters from selection
   [...mmGroupSel].forEach(id => { if (!chars.some(x => x.id === id)) mmGroupSel.delete(id); });
@@ -3992,7 +4144,8 @@ function renderMainMenu(){
       const b = document.createElement('b');
       b.textContent = ch.name;
       const sm = document.createElement('small');
-      const arc = (ch.dev && ch.dev.arcStage) ? 'Arc: ' + ch.dev.arcStage : ((ch.scenario || '').trim() ? ch.scenario.replace(/\s+/g, ' ').slice(0, 48) : 'Roleplay Character');
+      const cCount = chats.filter(x => x.msgs.length && (x.charIds || (x.charId ? [x.charId] : [])).includes(ch.id)).length;
+      const arc = (cCount ? cCount + ' chats · ' : '') + ((ch.dev && ch.dev.arcStage) ? 'Arc: ' + ch.dev.arcStage : ((ch.scenario || '').trim() ? ch.scenario.replace(/\s+/g, ' ').slice(0, 48) : 'Roleplay Character'));
       sm.textContent = arc;
       meta.append(b, sm);
       top.append(av, meta);
@@ -4035,14 +4188,17 @@ function renderMainMenu(){
       edBtn.type = 'button';
       edBtn.className = 'g';
       edBtn.title = 'Edit character';
-      edBtn.textContent = '✎';
+      edBtn.textContent = 'Edit';
       edBtn.onclick = () => openEditor(ch.id, true);
 
       foot.append(startBtn);
       if (!mmGroupMode) foot.append(grpAddBtn);
       foot.append(edBtn);
 
-      card.append(top, desc, foot);
+            const rcol = document.createElement('div');
+      rcol.className = 'ccard-body';
+      rcol.append(meta, desc, foot);
+      card.append(av, rcol);
       grid.appendChild(card);
     });
   }
@@ -4084,8 +4240,9 @@ $('mmModelBtn').addEventListener('click', e => { e.stopPropagation(); $('mmenu')
 $('mmMemBtn').addEventListener('click', () => openMemDialog());
 $('mmProvBtn').addEventListener('click', () => openProviders());
 $('mmSetBtn').addEventListener('click', openSettings);
-$('mmHistoryBtn').addEventListener('click', openDrawer);
-$('mmDrawerOpenBtn').addEventListener('click', openDrawer);
+$('mmHistoryBtn').addEventListener('click', () => { histScope = 'all'; openDrawer(); });
+$('mmDrawerOpenBtn').addEventListener('click', () => { histScope = 'all'; openDrawer(); });
+if ($('mmMenuBtn')) $('mmMenuBtn').addEventListener('click', () => { histScope = 'all'; openDrawer(); });
 $('mmResumeBtn').addEventListener('click', () => { closeMainMenu(); render(); });
 $('mmSwitchPersonaBtn').addEventListener('click', () => openPersonas());
 $('mmNewPersonaBtn').addEventListener('click', () => openPR(null, true));
@@ -4127,7 +4284,7 @@ function mergeList(local, remote, stamp){
   return [...map.values()];
 }
 function applyBackup(bk, replace){
-  if (!bk || bk.app !== 'gemini-chat' || !bk.data) throw new Error('This is not a Gemini Chat backup.');
+  if (!bk || (bk.app !== 'gemini-chat' && bk.app !== 'selfaide') || !bk.data) throw new Error('This is not a Selfaide backup.');
   const d = bk.data, localProv = new Map(providers.map(p => [p.id, p]));
   const keepKey = p => { const l = localProv.get(p.id); return (l && !(p.key || '').trim()) ? Object.assign({}, p, {key: l.key}) : p; };
   if (replace){
@@ -4272,10 +4429,10 @@ async function ghDownload(id){
 async function ghUpload(id, obj){
   const files = {}; files[GD_NAME] = {content: JSON.stringify(obj)};
   if (id){
-    const g = await ghFetch('https://api.github.com/gists/' + encodeURIComponent(id), {method:'PATCH', body: JSON.stringify({description:'Chat Gemini Backup', files})});
+    const g = await ghFetch('https://api.github.com/gists/' + encodeURIComponent(id), {method:'PATCH', body: JSON.stringify({description:'Selfaide Backup', files})});
     return g.id;
   }
-  const g = await ghFetch('https://api.github.com/gists', {method:'POST', body: JSON.stringify({description:'Chat Gemini Backup', public:false, files})});
+  const g = await ghFetch('https://api.github.com/gists', {method:'POST', body: JSON.stringify({description:'Selfaide Backup', public:false, files})});
   return g.id;
 }
 async function ghSync(mode){
@@ -4695,7 +4852,7 @@ $('attAdoptBtn').addEventListener('click', async () => {
     setAttStatus('Could not adopt look: ' + netMsg(e), true);
   }finally{
     ['attAdoptBtn','attImgUp','attImgDel','attFormSave'].forEach(id => $(id).disabled = false);
-    $('attAdoptBtn').textContent = '✨ Adopt look';
+    $('attAdoptBtn').textContent = 'Adopt look';
   }
 });
 $('attFormCancel').addEventListener('click', () => { attFormTarget = null; attEditItemId = null; attFormImg = ''; setAttPreview(); $('attForm').hidden = true; });
@@ -4766,9 +4923,59 @@ $('tsPlus').addEventListener('click',()=>{$('tsCustom').value='';$('tsNum').valu
 $('tsCustom').addEventListener('input',updateTsPreview);
 $('tsPresets').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.c){$('tsCustom').value=b.dataset.c;}else{$('tsCustom').value='';$('tsNum').value=b.dataset.n;$('tsUnit').value=b.dataset.u;}updateTsPreview();});
 $('tsGo').addEventListener('click',()=>{const lbl=tsLabel(),note=$('tsNote').value.trim();$('tsdlg').close();if(ctrl||needKey())return;$('tsNote').value='';doTimeSkip(lbl,note);});
+if (cfg.autoNpc === undefined) cfg.autoNpc = true;
+function renderRightDrawer(){
+  const c = cur(), list = charsOf(c), lead = leadOf(c), av = $('rdAv');
+  av.innerHTML = '';
+  if (lead){ av.style.setProperty('--c', hueOf(lead.name)); if (lead.avatar){ const im = document.createElement('img'); im.alt=''; im.referrerPolicy='no-referrer'; im.src=lead.avatar; av.appendChild(im); } else av.textContent = (lead.name.trim()[0]||'?').toUpperCase(); }
+  else { av.style.setProperty('--c', 225); av.textContent = 'AI'; }
+  $('rdName').textContent = list.length ? namesOf(list) : (c.title || 'Plain Chat');
+  $('rdSub').textContent = lead && (lead.scenario || lead.persona) ? sub(lead.scenario || lead.persona, lead, c).replace(/\s+/g,' ').slice(0,55) : 'Interactive roleplay';
+  const ids = list.map(x => x.id);
+  const hCount = ids.length ? chats.filter(x => x.msgs.length && (x.charIds || (x.charId ? [x.charId] : [])).some(id => ids.includes(id))).length : chats.filter(x => x.msgs.length && !charsOf(x).length).length;
+  $('rdHistVal').textContent = hCount + ' chat' + (hCount === 1 ? '' : 's');
+  $('rdAttVal').textContent = $('attireLabel') ? $('attireLabel').textContent : 'Outfits';
+  const m = ensureChatMem(c);
+  $('rdMemVal').textContent = (m.longTerm.length + m.events.length) + ' saved';
+  const pr = personaOf(c);
+  $('rdPersVal').textContent = pr ? pr.name : 'Default';
+  $('rdModVal').textContent = modelName(cfg.model);
+  $('rdGrpVal').textContent = list.length + ' active';
+  $('rdEditBtn').hidden = !lead;
+  $('rdNpcChk').checked = cfg.autoNpc !== false;
+}
+function updateHdrAv(){
+  const b = $('hdrAv'); if (!b) return;
+  const c = cur(), lead = leadOf(c);
+  b.innerHTML = '';
+  if (lead){ if (lead.avatar){ const im = document.createElement('img'); im.alt=''; im.referrerPolicy='no-referrer'; im.src=lead.avatar; b.appendChild(im); } else b.textContent = (lead.name.trim()[0]||'?').toUpperCase(); }
+  else b.textContent = 'AI';
+  const inp = $('input'); if (inp) inp.placeholder = lead ? ('Message ' + lead.name + '…') : 'Message…';
+}
+if ($('rdProvBtn')) $('rdProvBtn').addEventListener('click', () => { closeRightDrawer(); openProviders(); });
+if ($('rdSetBtn')) $('rdSetBtn').addEventListener('click', () => { closeRightDrawer(); openSettings(); });
+function openRightDrawer(){ closeMenu(); closeDrawer(); renderRightDrawer(); document.body.classList.add('ropen'); }
+function closeRightDrawer(){ document.body.classList.remove('ropen'); }
+$('panelBtn').addEventListener('click', openRightDrawer);
+$('title').addEventListener('click', openRightDrawer);
+$('rScrim').addEventListener('click', closeRightDrawer);
+$('rdClose').addEventListener('click', closeRightDrawer);
+$('rdNewBtn').addEventListener('click', () => { closeRightDrawer(); const ids = charsOf(cur()).map(x => x.id); startChat(ids.length ? ids : null, cur().leadId); });
+$('rdHistBtn').addEventListener('click', () => { closeRightDrawer(); histScope = 'char'; openDrawer(); });
+$('rdAttBtn').addEventListener('click', () => { closeRightDrawer(); openAttireDialog(); });
+$('rdMemBtn').addEventListener('click', () => { closeRightDrawer(); openMemDialog(); });
+$('rdPersBtn').addEventListener('click', () => { closeRightDrawer(); openPersonas(); });
+$('rdModBtn').addEventListener('click', () => { closeRightDrawer(); openMenu(); });
+$('rdGrpBtn').addEventListener('click', () => { closeRightDrawer(); openPick('add'); });
+$('rdEditBtn').addEventListener('click', () => { closeRightDrawer(); const c = leadOf(cur()); if (c) openEditor(c.id, false); });
+$('rdNpcChk').addEventListener('change', e => { cfg.autoNpc = e.target.checked; save(); });
+$('hTabChar').addEventListener('click', () => { histScope = 'char'; renderList(); });
+$('hTabAll').addEventListener('click', () => { histScope = 'all'; renderList(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeRightDrawer(); });
 applyTheme();
 save();
 render();
+renderMainMenu();
 </script>
 </body>
 </html>
