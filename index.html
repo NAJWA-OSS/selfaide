@@ -487,7 +487,7 @@ header{left:0;right:0;top:0;padding:calc(env(safe-area-inset-top,0px) + 8px) 10p
 #homeBtn,#memBtn,#panelBtn,#skipBtn{width:auto;padding:0 11px;font-size:12.5px;font-weight:600}
 .hdr-av{width:34px;height:34px;border-radius:50%;flex:none;overflow:hidden;display:grid;place-items:center;font-size:13px;font-weight:700;color:#f4f4f5;background:#3f3f46;border:1px solid var(--edge)}
 .hdr-av img{width:100%;height:100%;object-fit:cover}
-form{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);border-radius:999px;padding:5px 6px 5px 12px;background:var(--glass);border:1px solid var(--edge);box-shadow:var(--shadow)}
+form{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);border-radius:26px;padding:5px 6px 5px 12px;background:var(--glass);border:1px solid var(--edge);box-shadow:var(--shadow)}
 button.primary{background:var(--accent);color:var(--accent-ink);box-shadow:none;border-color:transparent}
 .msg{border-radius:18px;padding:11px 14px}
 .msg.model{background:var(--glass);border:1px solid var(--edge);box-shadow:none}
@@ -522,6 +522,9 @@ dialog::backdrop,#scrim,#rScrim{background:rgba(0,0,0,.46);-webkit-backdrop-filt
 .mm-quick-grid{display:flex;overflow-x:auto;gap:10px;padding:2px 0}
 .mm-quick-tile{flex:0 0 185px;flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:108px;border-radius:18px;background:var(--glass);border:1px solid var(--edge)}
 #mmResumeCard,#mmPersonaCard,#mmRecentSection{background:var(--glass);border:1px solid var(--edge);border-radius:18px;padding:12px 14px}
+/* Input Box Multi-line Fix */
+form{border-radius:26px !important}
+form textarea{border-radius:18px;line-height:1.4}
 </style>
 </head>
 <body>
@@ -1095,6 +1098,10 @@ dialog::backdrop,#scrim,#rScrim{background:rgba(0,0,0,.46);-webkit-backdrop-filt
     <label>Name
       <input id="prname" autocomplete="off" placeholder="Example: Alex">
     </label>
+    <label>Sex / Gender
+      <input id="prsex" autocomplete="off" placeholder="e.g. Female, Male, Non-binary">
+    </label>
+    <div class="ts-pre" id="prSexChips" style="margin-top:-4px"><button type="button" class="mini-btn" data-v="Female">Female</button><button type="button" class="mini-btn" data-v="Male">Male</button><button type="button" class="mini-btn" data-v="Non-binary">Non-binary</button></div>
     <label>Personality and background
       <textarea id="prbio" placeholder="Who you are, personality, history, goals, relationships…"></textarea>
     </label>
@@ -1588,6 +1595,7 @@ function buildSystem(chat){
     }
     if (pr){
       const bits = [];
+      if ((pr.sex || '').trim()) bits.push('Sex / Gender: ' + sub(pr.sex, ch, chat));
       if ((pr.bio || '').trim()) bits.push(sub(pr.bio, ch, chat));
       if ((pr.appearance || '').trim()) bits.push('Appearance: ' + sub(pr.appearance, ch, chat));
       if ((pr.style || '').trim()) bits.push('Speaking style and mannerisms: ' + sub(pr.style, ch, chat));
@@ -3406,7 +3414,7 @@ $('avGen').addEventListener('click', async () => {
 });
 // ---------- user personas ----------
 const PERSONA_SYS = 'You create user personas for roleplay. Reply ONLY with one valid JSON object, with no other text and no code block, using these keys: ' +
-  '"name" (a name for the persona), ' +
+  '"name" (a name for the persona), "sex" (sex or gender, e.g. Female, Male, Non-binary), ' +
   '"bio" (personality, background, goals and relationships; 80-200 words, written about the person in the third person), ' +
   '"appearance" (a visual description for a portrait image, in English, 1-2 sentences: hair, eyes, clothing, style, mood), ' +
   '"style" (how they talk and behave: voice, habits, mannerisms; 1-2 sentences), ' +
@@ -3441,7 +3449,7 @@ function renderPersonas(){
     const t = document.createElement('button');
     t.className = 't'; t.type = 'button';
     t.innerHTML = '<b></b><small></small>';
-    t.firstChild.textContent = p.name + (active && p.id === active.id ? '  ✓' : '');
+    t.firstChild.textContent = p.name + (p.sex ? ' (' + p.sex + ')' : '') + (active && p.id === active.id ? '  ✓' : '');
     t.lastChild.textContent = (p.bio || p.appearance || 'No description').replace(/\s+/g, ' ').slice(0, 70);
     t.onclick = () => { const c = cur(); c.personaId = p.id; cfg.personaId = p.id; save(); render(); renderPersonas(); };
     const ed = document.createElement('button');
@@ -3456,7 +3464,7 @@ function openPR(id, fromMenu){
   prFromMenu = !!fromMenu;
   prEditId = id;
   const p = personas.find(x => x.id === id) || {name:'', bio:'', appearance:'', style:'', avatar:''};
-  $('prname').value = p.name; $('prbio').value = p.bio; $('prapp').value = p.appearance || ''; $('prstyle').value = p.style || '';
+  $('prname').value = p.name; $('prsex').value = p.sex || ''; $('prbio').value = p.bio; $('prapp').value = p.appearance || ''; $('prstyle').value = p.style || '';
   prAvatar = p.avatar || ''; prCredit = p.avatarCredit || ''; prPage = p.avatarPage || ''; setPav(); showPrCredit();
   persRefW.set(p.refImage); persRefW.setMode(p.refMode);
   populateAiModelSelect($('prModel'), cfg.aiCharModel || '');
@@ -3471,10 +3479,11 @@ $('personaBtn').addEventListener('click', () => { $('dlg').close(); openPersonas
 $('psadd').addEventListener('click', () => { $('psdlg').close(); openPR(null); });
 $('psclose').addEventListener('click', () => $('psdlg').close());
 $('prcancel').addEventListener('click', () => { $('prdlg').close(); if (prFromMenu) renderMainMenu(); else openPersonas(); });
+$('prSexChips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) $('prsex').value = b.dataset.v; });
 $('prsave').addEventListener('click', () => {
   const name = $('prname').value.trim();
   if (!name){ $('prname').focus(); return; }
-  const data = {name, bio: $('prbio').value.trim(), appearance: $('prapp').value.trim(), style: $('prstyle').value.trim(),
+  const data = {name, sex: $('prsex').value.trim(), bio: $('prbio').value.trim(), appearance: $('prapp').value.trim(), style: $('prstyle').value.trim(),
                 avatar: prAvatar, avatarCredit: prCredit, avatarPage: prPage,
                 refImage: persRefW.get(), refMode: persRefW.mode()};
   if (prEditId) Object.assign(personas.find(x => x.id === prEditId), data);
@@ -3535,6 +3544,7 @@ $('prGo').addEventListener('click', async () => {
     const text = await callWithSearch(P, PERSONA_SYS, ask, nm || idea, rf.images, prStatus, search, chosenModel);
     const d = extractJSON(text);
     if (str(d.name)) $('prname').value = str(d.name);
+    if (str(d.sex || d.gender)) $('prsex').value = str(d.sex || d.gender);
     if (str(d.bio)) $('prbio').value = str(d.bio);
     if (str(d.appearance)) $('prapp').value = str(d.appearance);
     if (str(d.style)) $('prstyle').value = str(d.style);
@@ -4092,7 +4102,7 @@ function renderMainMenu(){
     } else {
       pavBox.textContent = (pr.name.trim()[0] || '?').toUpperCase();
     }
-    $('mmPersonaName').textContent = pr.name;
+    $('mmPersonaName').textContent = pr.name + (pr.sex ? ' · ' + pr.sex : '');
     const pDetails = [pr.bio, pr.appearance, pr.style].filter(Boolean).join(' · ').replace(/\s+/g, ' ').trim();
     $('mmPersonaBio').textContent = pDetails ? pDetails.slice(0, 140) + (pDetails.length > 140 ? '…' : '') : 'Active persona for your roleplay chats.';
   } else {
@@ -4938,7 +4948,7 @@ function renderRightDrawer(){
   const m = ensureChatMem(c);
   $('rdMemVal').textContent = (m.longTerm.length + m.events.length) + ' saved';
   const pr = personaOf(c);
-  $('rdPersVal').textContent = pr ? pr.name : 'Default';
+  $('rdPersVal').textContent = pr ? (pr.name + (pr.sex ? ' · ' + pr.sex : '')) : 'Default';
   $('rdModVal').textContent = modelName(cfg.model);
   $('rdGrpVal').textContent = list.length + ' active';
   $('rdEditBtn').hidden = !lead;
